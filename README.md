@@ -4,7 +4,7 @@ A simple, local, folder-based music player: a native Android app plus the origin
 Based on [simpel-musicplayer](https://github.com/zen-ith4/simpel-musicplayer) by zen-ith4.
 
 ## Android (Kotlin, Jetpack Compose, Media3, no WebView)
-Requires Android 10 or newer. **Early version.**
+Requires Android 8 or newer. **Early version.**
 
 - Has: albums and tracks from the phone's library, search, mini and full player, shuffle, repeat, background playback, light and dark theme.
 - Synced lyrics from `.lrc` files, sorting, album shuffle / play next / add to queue.

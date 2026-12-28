@@ -7,6 +7,9 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import androidx.core.content.ContextCompat
 import android.widget.Toast
 import android.provider.MediaStore
 import android.util.Size
@@ -65,19 +68,26 @@ private val Sans = FontFamily(Font(R.font.sans), Font(R.font.sans_medium, FontWe
 
 fun loadTracks(c: Context): List<Track> {
     val base = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-    val cols = arrayOf("_id", "title", "artist", "album", "relative_path", "volume_name", "_display_name", "duration", "date_added")
+    val modern = Build.VERSION.SDK_INT >= 29
+    val cols = arrayOf("_id", "title", "artist", "album", if (modern) "relative_path" else "_data", if (modern) "volume_name" else "_data", "_display_name", "duration", "date_added")
     val folder = prefs(c).getString("folder", "")!!
     val out = mutableListOf<Track>()
     c.contentResolver.query(base, cols, "is_music != 0" + if (prefs(c).getBoolean("hideShort", false)) " AND duration >= 30000" else "", null, "album, track, title")?.use {
         while (it.moveToNext()) {
+            // Android 8 and 9 have no relative path or volume columns, so derive both from the full path
+            val data = if (modern) "" else it.getString(4) ?: ""
+            val internal = data.startsWith("/storage/emulated/")
+            val parts = data.removePrefix("/storage/").split('/').drop(if (internal) 2 else 1)
+            val volumeName = if (modern) it.getString(5) ?: "" else if (internal) "external_primary" else data.removePrefix("/storage/").substringBefore('/').lowercase()
+            val relative = if (modern) it.getString(4) ?: "" else parts.dropLast(1).joinToString("") { p -> "$p/" }
             if (folder.isNotEmpty()) {
                 val volume = folder.substringBefore(':').let { v -> if (v == "primary") "external_primary" else v.lowercase() }
                 val dir = folder.substringAfter(':')
-                if (it.getString(5) != volume || (dir.isNotEmpty() && it.getString(4)?.startsWith("$dir/") != true)) continue
+                if (volumeName != volume || (dir.isNotEmpty() && !relative.startsWith("$dir/"))) continue
             }
             val id = it.getLong(0)
             out += Track(id, it.getString(1) ?: "?", it.getString(2) ?: "Unknown artist", it.getString(3) ?: "Unknown album", ContentUris.withAppendedId(base, id),
-                (if (it.getString(5) == "external_primary") "primary" else it.getString(5).uppercase()) + ":" + (it.getString(4) ?: "") + (it.getString(6) ?: ""),
+                (if (volumeName == "external_primary") "primary" else volumeName.uppercase()) + ":" + relative + (it.getString(6) ?: ""),
                 it.getLong(7), it.getLong(8))
         }
     }
@@ -94,7 +104,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val future = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
-        future.addListener({ if (!future.isCancelled) player = future.get() }, mainExecutor)
+        future.addListener({ if (!future.isCancelled) player = future.get() }, ContextCompat.getMainExecutor(this))
         setContent {
             var theme by remember { mutableStateOf(prefs(this).getString("theme", "system")!!) }
             val dark = if (theme == "system") isSystemInDarkTheme() else theme == "dark"
@@ -309,7 +319,12 @@ fun Btn(icon: ImageVector, label: String, on: Boolean = false, click: () -> Unit
 fun Cover(track: Track, modifier: Modifier) {
     val context = LocalContext.current
     val image by produceState<ImageBitmap?>(null, track.id) {
-        value = withContext(Dispatchers.IO) { runCatching { context.contentResolver.loadThumbnail(track.uri, Size(512, 512), null).asImageBitmap() }.getOrNull() }
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(track.uri, Size(512, 512), null).asImageBitmap()
+                else embeddedCover(context, track.uri)
+            }.getOrNull()
+        }
     }
     Box(modifier.background(MaterialTheme.colorScheme.surface), Alignment.Center) {
         image?.let { Image(it, null, Modifier.fillMaxSize()) } ?: Text(track.album.take(1), fontFamily = Serif, fontSize = 22.sp)
@@ -342,4 +357,20 @@ private fun mono(dark: Boolean): ColorScheme {
         surfaceVariant = soft, onSurfaceVariant = dim, surfaceTint = bg, outline = dim, outlineVariant = line,
         surfaceContainerLowest = bg, surfaceContainerLow = soft, surfaceContainer = soft,
         surfaceContainerHigh = soft, surfaceContainerHighest = line, inversePrimary = bg)
+}
+
+/** cover art stored inside the file, for Android 8 and 9 */
+private fun embeddedCover(context: Context, uri: Uri): ImageBitmap? {
+    val reader = MediaMetadataRetriever()
+    try {
+        reader.setDataSource(context, uri)
+        val bytes = reader.embeddedPicture ?: return null
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        options.inSampleSize = maxOf(1, maxOf(options.outWidth, options.outHeight) / 512)
+        options.inJustDecodeBounds = false
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+    } finally {
+        reader.release()
+    }
 }
