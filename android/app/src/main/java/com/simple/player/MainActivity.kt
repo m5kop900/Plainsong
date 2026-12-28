@@ -10,6 +10,14 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Size
 import androidx.activity.ComponentActivity
+import android.content.Intent
+import android.media.audiofx.AudioEffect
+import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -43,6 +51,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+fun prefs(c: Context) = c.getSharedPreferences("s", Context.MODE_PRIVATE)
+
 data class Track(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri)
 
 private val Serif = FontFamily(Font(R.font.serif))
@@ -52,7 +62,7 @@ fun loadTracks(c: Context): List<Track> {
     val base = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
     val cols = arrayOf("_id", "title", "artist", "album")
     val out = mutableListOf<Track>()
-    c.contentResolver.query(base, cols, "is_music != 0", null, "album, track, title")?.use {
+    c.contentResolver.query(base, cols, "is_music != 0" + if (prefs(c).getBoolean("hideShort", false)) " AND duration >= 30000" else "", null, "album, track, title")?.use {
         while (it.moveToNext()) {
             val id = it.getLong(0)
             out += Track(id, it.getString(1) ?: "?", it.getString(2) ?: "Unknown artist", it.getString(3) ?: "Unknown album", ContentUris.withAppendedId(base, id))
@@ -73,7 +83,8 @@ class MainActivity : ComponentActivity() {
         val future = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
         future.addListener({ if (!future.isCancelled) player = future.get() }, mainExecutor)
         setContent {
-            val dark = isSystemInDarkTheme()
+            var theme by remember { mutableStateOf(prefs(this).getString("theme", "system")!!) }
+            val dark = if (theme == "system") isSystemInDarkTheme() else theme == "dark"
             val colors = if (dark) darkColorScheme(
                 primary = Color(0xFFF0EDE4), onPrimary = Color(0xFF14140F), background = Color(0xFF14140F), onBackground = Color(0xFFF0EDE4),
                 surface = Color(0xFF1C1C17), onSurface = Color(0xFFF0EDE4), onSurfaceVariant = Color(0xFF77746A), outlineVariant = Color(0xFF2C2C25))
@@ -82,7 +93,7 @@ class MainActivity : ComponentActivity() {
                 surface = Color(0xFFEFEBE1), onSurface = Color(0xFF1A1A17), onSurfaceVariant = Color(0xFF8A877D), outlineVariant = Color(0xFFDCD8CC))
             MaterialTheme(colors) {
                 Surface(Modifier.fillMaxSize(), color = colors.background) {
-                    CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Sans, fontSize = 15.sp)) { App(player) }
+                    CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Sans, fontSize = 15.sp)) { App(player, theme) { theme = it; prefs(this).edit().putString("theme", it).apply() } }
                 }
             }
         }
@@ -95,8 +106,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun App(player: MediaController?) {
+fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     val context = LocalContext.current
+    var anim by remember { mutableStateOf(prefs(context).getBoolean("anim", true)) }
+    val spin = remember { Animatable(0f) }
+    val fade = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
     val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     var granted by remember { mutableStateOf(context.checkSelfPermission(permission) == 0) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
@@ -111,13 +126,17 @@ fun App(player: MediaController?) {
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(player) { while (true) { tick++; delay(500) } }
     tick.let {}
+    LaunchedEffect(tab, album) { if (anim) { fade.snapTo(0f); fade.animateTo(1f, tween(250)) } else fade.snapTo(1f) }
     val current = tracks.find { it.id.toString() == player?.currentMediaItem?.mediaId }
     BackHandler(full || album != null || tab != 0) { if (full) full = false else if (album != null) album = null else tab = 0 }
 
     fun play(list: List<Track>, index: Int) = player?.run { setMediaItems(list.map { it.item() }, index, 0); prepare(); play() }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        if (full && current != null && player != null) {
+        AnimatedContent(full, Modifier.weight(1f), label = "player", transitionSpec = {
+            if (anim) (slideInVertically { it / 3 } + fadeIn()) togetherWith fadeOut() else EnterTransition.None togetherWith ExitTransition.None
+        }) { isFull -> Column(Modifier.fillMaxSize()) {
+        if (isFull && current != null && player != null) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 Btn(Icons.Outlined.KeyboardArrowDown, "Close") { full = false }
                 Cover(current, Modifier.fillMaxWidth(0.8f).aspectRatio(1f))
@@ -139,7 +158,9 @@ fun App(player: MediaController?) {
         } else {
             Row(Modifier.padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Search tracks and albums") })
-                Btn(Icons.Outlined.Refresh, "Refresh") { reload++ }
+                IconButton({ reload++; scope.launch { spin.snapTo(0f); spin.animateTo(360f, tween(700)) } }) {
+                    Icon(Icons.Outlined.Refresh, "Refresh", Modifier.rotate(spin.value))
+                }
             }
             val queue = if (tab == 1 && player != null) (0 until player.mediaItemCount).mapNotNull { i -> tracks.find { it.id.toString() == player.getMediaItemAt(i).mediaId } } else emptyList()
             val shown = when {
@@ -150,9 +171,9 @@ fun App(player: MediaController?) {
             }
             val title = if (query.isNotBlank()) "Search" else if (tab == 1) "Queue" else if (tab == 2) "Settings" else album ?: "Home"
             Text(title, Modifier.padding(16.dp, 8.dp), fontFamily = Serif, fontSize = 38.sp, lineHeight = 42.sp)
-            LazyColumn(Modifier.weight(1f)) {
+            LazyColumn(Modifier.weight(1f).alpha(fade.value)) {
                 if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text("Allow access to music") } }
-                else if (tab == 2 && query.isBlank()) item { Text("${tracks.size} tracks on this phone. The theme follows your system.", Modifier.padding(16.dp)) }
+                else if (tab == 2 && query.isBlank()) item { Settings(player, tracks.size, theme, onTheme, anim, { anim = it }, { reload++ }) }
                 else if (tab == 0 && album == null && query.isBlank()) {
                     val albums = tracks.groupBy { it.album }.toList()
                     itemsIndexed(albums) { _, (name, list) -> Line(list[0], name, "${list.size} tracks") { album = name } }
@@ -173,6 +194,7 @@ fun App(player: MediaController?) {
                 }
             }
         }
+        } }
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceAround) {
             listOf(Icons.Outlined.Home, Icons.Outlined.QueueMusic, Icons.Outlined.Tune).forEachIndexed { i, icon ->

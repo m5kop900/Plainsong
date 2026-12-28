@@ -7,7 +7,8 @@ Based on [simpel-musicplayer](https://github.com/zen-ith4/simpel-musicplayer) by
 Requires Android 10 or newer. **Early version.**
 
 - Has: albums and tracks from the phone's library, search, mini and full player, shuffle, repeat, background playback, light and dark theme.
-- Not yet: equalizer, lyrics, favorites, folder view, manual queue editing (all exist in the desktop app).
+- Settings: animations, theme, speed, sleep timer, pause at zero volume, resume on headphone reconnect, skip silence, hide short clips, system equalizer, remembered queue.
+- Not yet: lyrics, favorites, folder view, manual queue editing (all exist in the desktop app).
 
 Get the APK: open **Actions → Android APK**, pick the latest successful run and download `plainsong-apk`.
 Each CI build is signed with a temporary debug key, so uninstall the old version before installing a new one.
