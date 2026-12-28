@@ -24,7 +24,7 @@ async function renderDeviceSettings(box){
   const z = window.native ? await window.native.zoom() : 1;
   if (!box.isConnected) return;
   const seg = (act, items) => `<div class="seg">${items.map(([v, label, on]) => `<button class="${on ? 'on' : ''}" data-act="${act}" data-v="${v}">${label}</button>`).join('')}</div>`;
-  let html = '';
+  let html = `<section class="m-only">${lab('Sound')}<button class="btn sec" id="openEq">Equalizer</button></section>`;
   if (canPickOutput){
     const id = outputId(), known = list.some(d => d.deviceId === id);
     html += `<section>${lab('Output device')}<select class="pick" id="outputSel" aria-label="Output device"><option value="">System default</option>${list.map((d, i) => `<option value="${esc(d.deviceId)}" ${d.deviceId === id ? 'selected' : ''}>${esc(d.label || 'Output ' + (i + 1))}</option>`).join('')}${id && !known ? `<option value="${esc(id)}" selected>Saved device (not connected)</option>` : ''}</select></section>`;
@@ -34,6 +34,8 @@ async function renderDeviceSettings(box){
     html += `<section>${lab('Hardware acceleration')}${seg('hw', [['1', 'On', s.hwAccel], ['0', 'Off', !s.hwAccel]])}<p class="meta hint">Turn off to keep the app from using the GPU and its memory. The CPU does the drawing instead.</p>${s.hwAccel !== s.hwActive ? '<button class="btn sm" data-act="relaunch">Restart to apply</button>' : ''}</section>`;
   }
   box.insertAdjacentHTML('beforeend', html);
+  const eqb = box.querySelector('#openEq');
+  if (eqb) eqb.onclick = () => nav({kind: 'equalizer'});
   const sel = box.querySelector('#outputSel');
   if (sel) sel.onchange = () => {localStorage.setItem('simple.output', sel.value); applyOutput()};
 }

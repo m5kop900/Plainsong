@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Simple</title>
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/base.css">
@@ -39,6 +39,7 @@
   <div class="gripl" id="gripL" title="Drag to resize, double-click to collapse"></div>
 </div>
 <footer>
+  <button class="ibtn m-only" id="npClose" aria-label="Close player"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
   <div class="now"><div class="cov md" id="pCov" style="visibility:hidden"></div><div class="nt"><b id="pTitle">Nothing playing</b><span id="pFolder"></span></div></div>
   <div class="ctl">
     <div class="btns">
@@ -99,5 +100,6 @@
 <script src="js/events.js"></script>
 <script src="js/layout.js"></script>
 <script src="js/main.js"></script>
+<script src="js/mobile.js"></script>
 </body>
 </html>

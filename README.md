@@ -1,13 +1,28 @@
-# Simple
+# Plainsong
 
-Local, folder-based music player. One codebase: `src/index.html` also runs in a plain browser (it falls back to the web file picker).
+A simple, local, folder-based music player: a native Android app plus the original desktop app.
+Based on [simpel-musicplayer](https://github.com/zen-ith4/simpel-musicplayer) by zen-ith4.
 
-## Run
+## Android (Kotlin, Jetpack Compose, Media3, no WebView)
+Requires Android 10 or newer. **Early version.**
+
+- Has: albums and tracks from the phone's library, search, mini and full player, shuffle, repeat, background playback, light and dark theme.
+- Not yet: equalizer, lyrics, favorites, folder view, manual queue editing (all exist in the desktop app).
+
+Get the APK: open **Actions → Android APK**, pick the latest successful run and download `plainsong-apk`.
+Each CI build is signed with a temporary debug key, so uninstall the old version before installing a new one.
+
+Build locally (Android SDK, JDK 17, Gradle 8.10.2): `gradle -p android assembleRelease`
+
+## Desktop
+The web UI in `src/` also has a phone-sized layout.
+
+### Run
     npm install
     npm start             # Electron
     npm run tauri:dev     # Tauri (Rust; needs the Tauri prerequisites, e.g. webkit2gtk-4.1 on Linux)
 
-## Build
+### Build
     npm run build:linux   # Electron: dist/Simple-x.y.z.AppImage and dist/simple-music_x.y.z_amd64.deb
     npm run build:win     # Electron: dist/Simple Setup x.y.z.exe (installer) and dist/Simple x.y.z.exe (portable)
 
