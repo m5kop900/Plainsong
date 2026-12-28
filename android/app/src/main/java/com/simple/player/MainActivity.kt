@@ -7,6 +7,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import android.provider.MediaStore
 import android.util.Size
 import androidx.activity.ComponentActivity
@@ -29,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -53,6 +55,8 @@ import kotlinx.coroutines.withContext
 
 fun prefs(c: Context) = c.getSharedPreferences("s", Context.MODE_PRIVATE)
 
+private const val FAVORITES = "\u0000favorites"
+
 data class Track(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri)
 
 private val Serif = FontFamily(Font(R.font.serif))
@@ -60,10 +64,16 @@ private val Sans = FontFamily(Font(R.font.sans), Font(R.font.sans_medium, FontWe
 
 fun loadTracks(c: Context): List<Track> {
     val base = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-    val cols = arrayOf("_id", "title", "artist", "album")
+    val cols = arrayOf("_id", "title", "artist", "album", "relative_path", "volume_name")
+    val folder = prefs(c).getString("folder", "")!!
     val out = mutableListOf<Track>()
     c.contentResolver.query(base, cols, "is_music != 0" + if (prefs(c).getBoolean("hideShort", false)) " AND duration >= 30000" else "", null, "album, track, title")?.use {
         while (it.moveToNext()) {
+            if (folder.isNotEmpty()) {
+                val volume = folder.substringBefore(':').let { v -> if (v == "primary") "external_primary" else v.lowercase() }
+                val dir = folder.substringAfter(':')
+                if (it.getString(5) != volume || (dir.isNotEmpty() && it.getString(4)?.startsWith("$dir/") != true)) continue
+            }
             val id = it.getLong(0)
             out += Track(id, it.getString(1) ?: "?", it.getString(2) ?: "Unknown artist", it.getString(3) ?: "Unknown album", ContentUris.withAppendedId(base, id))
         }
@@ -85,12 +95,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var theme by remember { mutableStateOf(prefs(this).getString("theme", "system")!!) }
             val dark = if (theme == "system") isSystemInDarkTheme() else theme == "dark"
-            val colors = if (dark) darkColorScheme(
-                primary = Color(0xFFF0EDE4), onPrimary = Color(0xFF14140F), background = Color(0xFF14140F), onBackground = Color(0xFFF0EDE4),
-                surface = Color(0xFF1C1C17), onSurface = Color(0xFFF0EDE4), onSurfaceVariant = Color(0xFF77746A), outlineVariant = Color(0xFF2C2C25))
-            else lightColorScheme(
-                primary = Color(0xFF1A1A17), onPrimary = Color(0xFFF5F2EA), background = Color(0xFFF5F2EA), onBackground = Color(0xFF1A1A17),
-                surface = Color(0xFFEFEBE1), onSurface = Color(0xFF1A1A17), onSurfaceVariant = Color(0xFF8A877D), outlineVariant = Color(0xFFDCD8CC))
+            val colors = mono(dark)
             MaterialTheme(colors) {
                 Surface(Modifier.fillMaxSize(), color = colors.background) {
                     CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Sans, fontSize = 15.sp)) { App(player, theme) { theme = it; prefs(this).edit().putString("theme", it).apply() } }
@@ -125,6 +130,21 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     var full by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(player) { while (true) { tick++; delay(500) } }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener { override fun onEvents(p: Player, events: Player.Events) { tick++ } }
+        player?.addListener(listener)
+        onDispose { player?.removeListener(listener) }
+    }
+    var favorites by remember { mutableStateOf(prefs(context).getStringSet("fav", emptySet())!!.toSet()) }
+    fun favorite(id: Long) {
+        favorites = if ("$id" in favorites) favorites - "$id" else favorites + "$id"
+        prefs(context).edit().putStringSet("fav", favorites).apply()
+    }
+    fun enqueue(t: Track) = player?.run {
+        addMediaItem(t.item())
+        if (mediaItemCount == 1) prepare()
+        Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show()
+    }
     tick.let {}
     LaunchedEffect(tab, album) { if (anim) { fade.snapTo(0f); fade.animateTo(1f, tween(250)) } else fade.snapTo(1f) }
     val current = tracks.find { it.id.toString() == player?.currentMediaItem?.mediaId }
@@ -134,8 +154,11 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         AnimatedContent(full, Modifier.weight(1f), label = "player", transitionSpec = {
-            if (anim) (slideInVertically { it / 3 } + fadeIn()) togetherWith fadeOut() else EnterTransition.None togetherWith ExitTransition.None
-        }) { isFull -> Column(Modifier.fillMaxSize()) {
+            if (!anim) EnterTransition.None togetherWith ExitTransition.None
+            else if (targetState) slideInVertically(tween(300)) { it } togetherWith fadeOut(tween(300))
+            else (fadeIn(tween(300)) togetherWith slideOutVertically(tween(300)) { it }).apply { targetContentZIndex = -1f }
+        }) { isFull -> Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        tick.let {}
         if (isFull && current != null && player != null) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 Btn(Icons.Outlined.KeyboardArrowDown, "Close") { full = false }
@@ -166,19 +189,32 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
             val shown = when {
                 query.isNotBlank() -> tracks.filter { it.title.contains(query, true) || it.album.contains(query, true) }
                 tab == 1 -> queue
+                album == FAVORITES -> tracks.filter { "${it.id}" in favorites }
                 album != null -> tracks.filter { it.album == album }
                 else -> emptyList()
             }
-            val title = if (query.isNotBlank()) "Search" else if (tab == 1) "Queue" else if (tab == 2) "Settings" else album ?: "Home"
-            Text(title, Modifier.padding(16.dp, 8.dp), fontFamily = Serif, fontSize = 38.sp, lineHeight = 42.sp)
+            val title = if (query.isNotBlank()) "Search" else if (tab == 1) "Queue" else if (tab == 2) "Settings" else if (album == FAVORITES) "Favorites" else album ?: "Home"
+            Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), fontFamily = Serif, fontSize = 38.sp, lineHeight = 42.sp)
+                if (album != null && tab == 0 && query.isBlank()) Btn(Icons.Outlined.ArrowBack, "Back") { album = null }
+            }
             LazyColumn(Modifier.weight(1f).alpha(fade.value)) {
                 if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text("Allow access to music") } }
                 else if (tab == 2 && query.isBlank()) item { Settings(player, tracks.size, theme, onTheme, anim, { anim = it }, { reload++ }) }
                 else if (tab == 0 && album == null && query.isBlank()) {
                     val albums = tracks.groupBy { it.album }.toList()
+                    if (favorites.isNotEmpty()) item {
+                        Row(Modifier.fillMaxWidth().clickable { album = FAVORITES }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Favorite, null)
+                            Text("Favorites", Modifier.padding(start = 16.dp))
+                        }
+                    }
                     itemsIndexed(albums) { _, (name, list) -> Line(list[0], name, "${list.size} tracks") { album = name } }
                 } else itemsIndexed(shown) { i, t ->
-                    Line(t, t.title, t.artist, t.id == current?.id) { if (tab == 1 && query.isBlank()) player?.run { seekTo(i, 0); play() } else play(shown, i) }
+                    Line(t, t.title, t.artist, t.id == current?.id, {
+                        Btn(if ("${t.id}" in favorites) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite") { favorite(t.id) }
+                        Btn(Icons.Outlined.PlaylistAdd, "Add to queue") { enqueue(t) }
+                    }) { if (tab == 1 && query.isBlank()) player?.run { seekTo(i, 0); prepare(); play() } else play(shown, i) }
                 }
             }
             if (current != null && player != null) {
@@ -189,6 +225,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                         Text(current.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                         Text(current.artist, maxLines = 1, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    Btn(Icons.Outlined.SkipPrevious, "Previous") { player.seekToPrevious() }
                     Btn(if (player.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play or pause") { if (player.isPlaying) player.pause() else player.play() }
                     Btn(Icons.Outlined.SkipNext, "Next") { player.seekToNext() }
                 }
@@ -221,12 +258,29 @@ fun Cover(track: Track, modifier: Modifier) {
 }
 
 @Composable
-fun Line(cover: Track, title: String, sub: String, on: Boolean = false, click: () -> Unit) {
+fun Line(cover: Track, title: String, sub: String, on: Boolean = false, actions: @Composable RowScope.() -> Unit = {}, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = click).padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Cover(cover, Modifier.size(44.dp))
-        Column(Modifier.padding(start = 12.dp)) {
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal)
             Text(sub, maxLines = 1, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        actions()
     }
+}
+
+private fun mono(dark: Boolean): ColorScheme {
+    val bg = Color(if (dark) 0xFF14140F else 0xFFF5F2EA)
+    val soft = Color(if (dark) 0xFF1C1C17 else 0xFFEFEBE1)
+    val ink = Color(if (dark) 0xFFF0EDE4 else 0xFF1A1A17)
+    val dim = Color(if (dark) 0xFF77746A else 0xFF8A877D)
+    val line = Color(if (dark) 0xFF2C2C25 else 0xFFDCD8CC)
+    return (if (dark) darkColorScheme() else lightColorScheme()).copy(
+        primary = ink, onPrimary = bg, primaryContainer = ink, onPrimaryContainer = bg,
+        secondary = ink, onSecondary = bg, secondaryContainer = line, onSecondaryContainer = ink,
+        tertiary = ink, onTertiary = bg, tertiaryContainer = line, onTertiaryContainer = ink,
+        background = bg, onBackground = ink, surface = bg, onSurface = ink,
+        surfaceVariant = soft, onSurfaceVariant = dim, surfaceTint = bg, outline = dim, outlineVariant = line,
+        surfaceContainerLowest = bg, surfaceContainerLow = soft, surfaceContainer = soft,
+        surfaceContainerHigh = soft, surfaceContainerHighest = line, inversePrimary = bg)
 }

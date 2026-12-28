@@ -2,6 +2,7 @@ package com.simple.player
 
 import android.content.Intent
 import android.media.audiofx.AudioEffect
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -20,7 +21,17 @@ fun Settings(player: Player?, count: Int, theme: String, onTheme: (String) -> Un
     val p = prefs(context)
     val eq = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     var missing by remember { mutableStateOf(false) }
+    var folder by remember { mutableStateOf(p.getString("folder", "")!!) }
+    fun choose(value: String) { folder = value; p.edit().putString("folder", value).apply(); rescan() }
+    val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) choose(DocumentsContract.getTreeDocumentId(uri))
+    }
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Music folder: " + if (folder.isEmpty()) "whole phone" else folder.substringAfter(':').ifEmpty { "storage root" })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ tree.launch(null) }) { Text("Choose folder") }
+            if (folder.isNotEmpty()) TextButton({ choose("") }) { Text("Use whole phone") }
+        }
         Toggle("Animations", "anim", true, onAnim)
         Toggle("Pause at zero volume", "zero", true)
         Toggle("Resume when headphones reconnect", "headset", false)
