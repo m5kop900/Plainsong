@@ -18,6 +18,8 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
@@ -104,7 +106,13 @@ class PlaybackService : MediaSessionService() {
         audio.registerAudioDeviceCallback(devices, handler)
         prefs(this).registerOnSharedPreferenceChangeListener(changes)
         apply()
-        session = MediaSession.Builder(this, player).build()
+        session = MediaSession.Builder(this, player).setCallback(object : MediaSession.Callback {
+            // rebuild each file's address from its id, so a tapped track is always playable
+            override fun onAddMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> =
+                Futures.immediateFuture(mediaItems.map {
+                    it.buildUpon().setUri(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it.mediaId.toLong())).build()
+                }.toMutableList())
+        }).build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session

@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -115,7 +116,6 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     val context = LocalContext.current
     var anim by remember { mutableStateOf(prefs(context).getBoolean("anim", true)) }
     val spin = remember { Animatable(0f) }
-    val fade = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
     val permission = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
     var granted by remember { mutableStateOf(context.checkSelfPermission(permission) == 0) }
@@ -131,7 +131,9 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(player) { while (true) { tick++; delay(500) } }
     DisposableEffect(player) {
-        val listener = object : Player.Listener { override fun onEvents(p: Player, events: Player.Events) { tick++ } }
+        val listener = object : Player.Listener { override fun onEvents(p: Player, events: Player.Events) { tick++ }
+            override fun onPlayerError(error: PlaybackException) { Toast.makeText(context, error.errorCodeName, Toast.LENGTH_LONG).show() }
+        }
         player?.addListener(listener)
         onDispose { player?.removeListener(listener) }
     }
@@ -146,11 +148,12 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
         Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show()
     }
     tick.let {}
-    LaunchedEffect(tab, album) { if (anim) { fade.snapTo(0f); fade.animateTo(1f, tween(250)) } else fade.snapTo(1f) }
+    val fade = key(tab, album) { remember { Animatable(if (anim) 0f else 1f) } }
+    LaunchedEffect(fade) { fade.animateTo(1f, tween(220)) }
     val current = tracks.find { it.id.toString() == player?.currentMediaItem?.mediaId }
     BackHandler(full || album != null || tab != 0) { if (full) full = false else if (album != null) album = null else tab = 0 }
 
-    fun play(list: List<Track>, index: Int) = player?.run { setMediaItems(list.map { it.item() }, index, 0); prepare(); play() }
+    fun play(list: List<Track>, index: Int) = player?.run { setMediaItems(list.map { it.item() }, index, 0); prepare(); playWhenReady = true }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         AnimatedContent(full, Modifier.weight(1f), label = "player", transitionSpec = {
