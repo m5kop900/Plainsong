@@ -24,7 +24,11 @@ fun Settings(player: Player?, count: Int, theme: String, onTheme: (String) -> Un
     var folder by remember { mutableStateOf(p.getString("folder", "")!!) }
     fun choose(value: String) { folder = value; p.edit().putString("folder", value).apply(); rescan() }
     val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) choose(DocumentsContract.getTreeDocumentId(uri))
+        if (uri != null) {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            p.edit().putString("tree", uri.toString()).apply()
+            choose(DocumentsContract.getTreeDocumentId(uri))
+        }
     }
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Music folder: " + if (folder.isEmpty()) "whole phone" else folder.substringAfter(':').ifEmpty { "storage root" })

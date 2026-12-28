@@ -58,14 +58,14 @@ fun prefs(c: Context) = c.getSharedPreferences("s", Context.MODE_PRIVATE)
 
 private const val FAVORITES = "\u0000favorites"
 
-data class Track(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri)
+data class Track(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri, val path: String = "", val duration: Long = 0, val added: Long = 0)
 
 private val Serif = FontFamily(Font(R.font.serif))
 private val Sans = FontFamily(Font(R.font.sans), Font(R.font.sans_medium, FontWeight.Medium))
 
 fun loadTracks(c: Context): List<Track> {
     val base = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-    val cols = arrayOf("_id", "title", "artist", "album", "relative_path", "volume_name")
+    val cols = arrayOf("_id", "title", "artist", "album", "relative_path", "volume_name", "_display_name", "duration", "date_added")
     val folder = prefs(c).getString("folder", "")!!
     val out = mutableListOf<Track>()
     c.contentResolver.query(base, cols, "is_music != 0" + if (prefs(c).getBoolean("hideShort", false)) " AND duration >= 30000" else "", null, "album, track, title")?.use {
@@ -76,7 +76,9 @@ fun loadTracks(c: Context): List<Track> {
                 if (it.getString(5) != volume || (dir.isNotEmpty() && it.getString(4)?.startsWith("$dir/") != true)) continue
             }
             val id = it.getLong(0)
-            out += Track(id, it.getString(1) ?: "?", it.getString(2) ?: "Unknown artist", it.getString(3) ?: "Unknown album", ContentUris.withAppendedId(base, id))
+            out += Track(id, it.getString(1) ?: "?", it.getString(2) ?: "Unknown artist", it.getString(3) ?: "Unknown album", ContentUris.withAppendedId(base, id),
+                (if (it.getString(5) == "external_primary") "primary" else it.getString(5).uppercase()) + ":" + (it.getString(4) ?: "") + (it.getString(6) ?: ""),
+                it.getLong(7), it.getLong(8))
         }
     }
     return out
@@ -128,6 +130,8 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     var album by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var full by remember { mutableStateOf(false) }
+    var lyrics by remember { mutableStateOf(false) }
+    var sort by remember { mutableStateOf(prefs(context).getString("sort", "Default")!!) }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(player) { while (true) { tick++; delay(500) } }
     DisposableEffect(player) {
@@ -165,7 +169,9 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
         if (isFull && current != null && player != null) {
             Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 Btn(Icons.Outlined.KeyboardArrowDown, "Close") { full = false }
-                Cover(current, Modifier.fillMaxWidth(0.8f).aspectRatio(1f))
+                if (lyrics) LyricsView(current, player.currentPosition, Modifier.weight(1f).fillMaxWidth()) { player.seekTo(it) }
+                else Cover(current, Modifier.fillMaxWidth(0.8f).aspectRatio(1f))
+                TextButton({ lyrics = !lyrics }) { Text(if (lyrics) "Show cover" else "Lyrics") }
                 Spacer(Modifier.height(20.dp))
                 Text(current.title, fontWeight = FontWeight.Medium)
                 Text(current.artist, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -195,11 +201,37 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 album == FAVORITES -> tracks.filter { "${it.id}" in favorites }
                 album != null -> tracks.filter { it.album == album }
                 else -> emptyList()
+            }.let { list ->
+                if (tab == 1 && query.isBlank()) list else when (sort) {
+                    "Title" -> list.sortedBy { it.title.lowercase() }
+                    "Artist" -> list.sortedBy { it.artist.lowercase() }
+                    "Newest" -> list.sortedByDescending { it.added }
+                    "Longest" -> list.sortedByDescending { it.duration }
+                    else -> list
+                }
             }
             val title = if (query.isNotBlank()) "Search" else if (tab == 1) "Queue" else if (tab == 2) "Settings" else if (album == FAVORITES) "Favorites" else album ?: "Home"
             Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), fontFamily = Serif, fontSize = 38.sp, lineHeight = 42.sp)
                 if (album != null && tab == 0 && query.isBlank()) Btn(Icons.Outlined.ArrowBack, "Back") { album = null }
+            }
+            if ((album != null && tab == 0) || query.isNotBlank()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+                    Button({ player?.shuffleModeEnabled = false; play(shown.shuffled(), 0) }, enabled = shown.isNotEmpty()) { Text("Shuffle") }
+                    OutlinedButton({
+                        player?.run { addMediaItems(if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1, shown.map { it.item() }); prepare() }
+                        Toast.makeText(context, "Playing next", Toast.LENGTH_SHORT).show()
+                    }, enabled = shown.isNotEmpty()) { Text("Play next") }
+                    OutlinedButton({
+                        player?.run { addMediaItems(shown.map { it.item() }); prepare() }
+                        Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show()
+                    }, enabled = shown.isNotEmpty()) { Text("Add to queue") }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+                    listOf("Default", "Title", "Artist", "Newest", "Longest").forEach { name ->
+                        FilterChip(sort == name, { sort = name; prefs(context).edit().putString("sort", name).apply() }, { Text(name) })
+                    }
+                }
             }
             LazyColumn(Modifier.weight(1f).alpha(fade.value)) {
                 if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text("Allow access to music") } }
