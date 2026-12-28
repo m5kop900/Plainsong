@@ -142,6 +142,14 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
         onDispose { player?.removeListener(listener) }
     }
     var favorites by remember { mutableStateOf(prefs(context).getStringSet("fav", emptySet())!!.toSet()) }
+    DisposableEffect(Unit) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+            if (key == "fav") favorites = p.getStringSet("fav", emptySet())!!.toSet()
+        }
+        prefs(context).registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs(context).unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    var homeSort by remember { mutableStateOf(prefs(context).getString("homeSort", "Default")!!) }
     fun favorite(id: Long) {
         favorites = if ("$id" in favorites) favorites - "$id" else favorites + "$id"
         prefs(context).edit().putStringSet("fav", favorites).apply()
@@ -233,11 +241,27 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                     }
                 }
             }
+            if (tab == 0 && album == null && query.isBlank() && granted) {
+                Button({ player?.shuffleModeEnabled = false; play(tracks.shuffled(), 0) }, Modifier.padding(horizontal = 16.dp), enabled = tracks.isNotEmpty()) { Text("Shuffle all") }
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+                    listOf("Default", "Title", "Artist", "Newest", "Longest").forEach { name ->
+                        FilterChip(homeSort == name, { homeSort = name; prefs(context).edit().putString("homeSort", name).apply() }, { Text(name) })
+                    }
+                }
+            }
             LazyColumn(Modifier.weight(1f).alpha(fade.value)) {
                 if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text("Allow access to music") } }
                 else if (tab == 2 && query.isBlank()) item { Settings(player, tracks.size, theme, onTheme, anim, { anim = it }, { reload++ }) }
                 else if (tab == 0 && album == null && query.isBlank()) {
-                    val albums = tracks.groupBy { it.album }.toList()
+                    val albums = tracks.groupBy { it.album }.toList().let { all ->
+                        when (homeSort) {
+                            "Title" -> all.sortedBy { it.first.lowercase() }
+                            "Artist" -> all.sortedBy { it.second[0].artist.lowercase() }
+                            "Newest" -> all.sortedByDescending { a -> a.second.maxOf { it.added } }
+                            "Longest" -> all.sortedByDescending { a -> a.second.sumOf { it.duration } }
+                            else -> all
+                        }
+                    }
                     if (favorites.isNotEmpty()) item {
                         Row(Modifier.fillMaxWidth().clickable { album = FAVORITES }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Favorite, null)

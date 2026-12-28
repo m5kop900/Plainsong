@@ -7,6 +7,7 @@ import android.database.ContentObserver
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
@@ -18,6 +19,9 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.CommandButton
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
@@ -46,6 +50,38 @@ class PlaybackService : MediaSessionService() {
     }
     private val changes = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "silence" || key == "sleepAt") apply()
+        if (key == "fav") buttons()
+    }
+
+    private fun button(action: String, name: String, icon: Int) = CommandButton.Builder()
+        .setDisplayName(name).setIconResId(icon).setSessionCommand(SessionCommand(action, Bundle.EMPTY)).build()
+
+    /** favorite, shuffle and repeat in the media notification */
+    private fun buttons() {
+        val liked = player.currentMediaItem?.mediaId in prefs(this).getStringSet("fav", emptySet())!!
+        session?.setCustomLayout(listOf(
+            button("fav", "Favorite", if (liked) R.drawable.ic_heart_on else R.drawable.ic_heart),
+            button("shuffle", "Shuffle", if (player.shuffleModeEnabled) R.drawable.ic_shuffle_on else R.drawable.ic_shuffle),
+            button("repeat", "Repeat", when (player.repeatMode) {
+                Player.REPEAT_MODE_ONE -> R.drawable.ic_repeat_one
+                Player.REPEAT_MODE_ALL -> R.drawable.ic_repeat_on
+                else -> R.drawable.ic_repeat
+            })))
+    }
+
+    private fun command(action: String) {
+        when (action) {
+            "shuffle" -> player.shuffleModeEnabled = !player.shuffleModeEnabled
+            "repeat" -> player.repeatMode = when (player.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
+            "fav" -> player.currentMediaItem?.mediaId?.let { id ->
+                val old = prefs(this).getStringSet("fav", emptySet())!!
+                prefs(this).edit().putStringSet("fav", if (id in old) old - id else old + id).apply()
+            }
+        }
     }
 
     private fun checkVolume() {
@@ -100,19 +136,31 @@ class PlaybackService : MediaSessionService() {
                 if (playWhenReady) mutedPause = false
                 save()
             }
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = save()
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { save(); buttons() }
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = buttons()
+            override fun onRepeatModeChanged(repeatMode: Int) = buttons()
         })
         contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volume)
         audio.registerAudioDeviceCallback(devices, handler)
         prefs(this).registerOnSharedPreferenceChangeListener(changes)
         apply()
         session = MediaSession.Builder(this, player).setCallback(object : MediaSession.Callback {
+            override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+                val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()
+                listOf("fav", "shuffle", "repeat").forEach { commands.add(SessionCommand(it, Bundle.EMPTY)) }
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session).setAvailableSessionCommands(commands.build()).build()
+            }
+            override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
+                command(customCommand.customAction)
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
             // rebuild each file's address from its id, so a tapped track is always playable
             override fun onAddMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> =
                 Futures.immediateFuture(mediaItems.map {
                     it.buildUpon().setUri(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it.mediaId.toLong())).build()
                 }.toMutableList())
         }).build()
+        buttons()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
