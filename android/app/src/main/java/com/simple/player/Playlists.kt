@@ -16,20 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.json.JSONArray
-import org.json.JSONObject
 
-/** playlists are kept as {"name": [track ids]} */
-private fun load(c: Context): Map<String, List<Long>> {
-    val json = JSONObject(prefs(c).getString("playlists", "{}")!!)
-    return json.keys().asSequence().associateWith { name -> json.getJSONArray(name).let { a -> List(a.length()) { a.getLong(it) } } }
-}
+private fun load(c: Context) = decodePlaylists(prefs(c).getString("playlists", "{}")!!)
 
-private fun store(c: Context, lists: Map<String, List<Long>>) {
-    val json = JSONObject()
-    lists.forEach { (name, ids) -> json.put(name, JSONArray(ids)) }
-    prefs(c).edit().putString("playlists", json.toString()).apply()
-}
+private fun store(c: Context, lists: Map<String, List<Long>>) = prefs(c).edit().putString("playlists", encodePlaylists(lists)).apply()
 
 @Composable
 fun TrackMenu(next: () -> Unit, queue: () -> Unit, add: () -> Unit) {
@@ -53,10 +43,9 @@ fun PlaylistPicker(songs: List<Track>, close: () -> Unit) {
     val ids = songs.map { it.id }
     fun add(to: String) {
         val old = lists[to].orEmpty()
-        val had = old.toHashSet()
-        val new = ids.filter { it !in had }
-        store(context, lists + (to to (old + new)))
-        Toast.makeText(context, "${new.size} added to $to", Toast.LENGTH_SHORT).show()
+        val all = addUnique(old, ids)
+        store(context, lists + (to to all))
+        Toast.makeText(context, "${all.size - old.size} added to $to", Toast.LENGTH_SHORT).show()
         close()
     }
     if (naming) NameDialog(lists.keys, { naming = false }) { add(it) }

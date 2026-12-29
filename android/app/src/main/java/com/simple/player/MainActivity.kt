@@ -77,15 +77,8 @@ fun loadTracks(c: Context, all: Boolean = false): List<Track> {
         while (it.moveToNext()) {
             // Android 8 and 9 have no relative path or volume columns, so derive both from the full path
             val data = if (modern) "" else it.getString(4) ?: ""
-            val internal = data.startsWith("/storage/emulated/")
-            val parts = data.removePrefix("/storage/").split('/').drop(if (internal) 2 else 1)
-            val volumeName = if (modern) it.getString(5) ?: "" else if (internal) "external_primary" else data.removePrefix("/storage/").substringBefore('/').lowercase()
-            val relative = if (modern) it.getString(4) ?: "" else parts.dropLast(1).joinToString("") { p -> "$p/" }
-            if (folder.isNotEmpty()) {
-                val volume = folder.substringBefore(':').let { v -> if (v == "primary") "external_primary" else v.lowercase() }
-                val dir = folder.substringAfter(':')
-                if (volumeName != volume || (dir.isNotEmpty() && !relative.startsWith("$dir/"))) continue
-            }
+            val (volumeName, relative) = if (modern) (it.getString(5) ?: "") to (it.getString(4) ?: "") else legacyLocation(data)
+            if (!inChosenFolder(folder, volumeName, relative)) continue
             val id = it.getLong(0)
             out += Track(id, it.getString(1) ?: "?", it.getString(2) ?: "Unknown artist", it.getString(3) ?: "Unknown album", ContentUris.withAppendedId(base, id),
                 (if (volumeName == "external_primary") "primary" else volumeName.uppercase()) + ":" + relative + (it.getString(6) ?: ""),

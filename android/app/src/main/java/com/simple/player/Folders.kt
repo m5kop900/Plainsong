@@ -24,12 +24,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 
-/** "primary:Music/Rock/" -> "primary:Music/" */
-fun parentOf(dir: String): String {
-    val cut = dir.dropLast(1)
-    return cut.take(maxOf(cut.lastIndexOf('/'), cut.indexOf(':')) + 1)
-}
-
 @Composable
 fun FolderActions(track: Track, liked: Boolean, like: () -> Unit, next: () -> Unit, queue: () -> Unit, add: () -> Unit) {
     Btn(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite", click = like)
@@ -50,7 +44,8 @@ fun FolderPage(
     fun open(path: String) { openFolder = path }
     BackHandler(!covered && dir != root) { open(parentOf(dir)) }
     val inside = remember(tracks, dir) { tracks.filter { it.path.startsWith(dir) } }
-    val folders = remember(inside, sort) { inside.filter { '/' in it.path.removePrefix(dir) }.groupBy { it.path.removePrefix(dir).substringBefore('/') }.toList().let { all ->
+    val split = remember(inside) { splitFolder(inside, dir) { it.path } }
+    val folders = remember(split, sort) { split.first.toList().let { all ->
         when (sort) {
             "Newest" -> all.sortedByDescending { f -> f.second.maxOf { it.added } }
             "Longest" -> all.sortedByDescending { f -> f.second.sumOf { it.duration } }
@@ -58,7 +53,7 @@ fun FolderPage(
         }
     }
     }
-    val songs = remember(inside, sort) { inside.filter { '/' !in it.path.removePrefix(dir) }.let { list ->
+    val songs = remember(split, sort) { split.second.let { list ->
         when (sort) {
             "Title" -> list.sortedBy { it.title.lowercase() }
             "Artist" -> list.sortedBy { it.artist.lowercase() }

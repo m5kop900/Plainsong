@@ -13,6 +13,7 @@ jobs:
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         run: if [ -n "$SIGNING_KEY" ]; then echo "$SIGNING_KEY" | base64 -d > android/app/release.jks; fi
+      - run: gradle -p android testDebugUnitTest
       - run: gradle -p android assembleRelease
         env:
           SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
