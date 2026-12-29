@@ -1,0 +1,21 @@
+# Agent guide
+
+Plainsong is an **Android-only** local music player. The desktop (Electron/Tauri/web) code was removed; do not bring it back.
+
+## Layout
+All Kotlin is in `android/app/src/main/java/com/simple/player/` (package `com.simple.player`, applicationId `com.plainsong.player`).
+- `MainActivity.kt`: UI, library loading (MediaStore), theme
+- `PlaybackService.kt`: ExoPlayer, media session, notification buttons, volume/headphone/sleep logic
+- `Settings.kt`: settings page. `Lyrics.kt`: `.lrc` lyrics
+- State lives in SharedPreferences `"s"`; UI and service sync through it.
+
+## Rules
+- Kotlin + Compose + Media3 only, no WebView. Keep it light on RAM.
+- minSdk 26: guard any newer API.
+- Black/white/neutral colors only, no accent color. Fonts: Instrument Serif and Geist.
+- Feature bar: should not fall behind Musicolet.
+- Reply to the owner in Persian.
+
+## Build and release
+No local Android SDK is assumed; GitHub Actions (`.github/workflows/android.yml`) builds the APK.
+The owner works from a phone and pushes with Termux. Bump `versionCode`/`versionName` on each change.
