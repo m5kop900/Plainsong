@@ -35,7 +35,7 @@ fun FolderActions(track: Track, liked: Boolean, like: () -> Unit, next: () -> Un
 @Composable
 fun FolderPage(
     tracks: List<Track>, root: String, dir: String, open: (String) -> Unit, sort: String, setSort: (String) -> Unit,
-    player: Player?, play: (List<Track>, Int) -> Unit, actions: @Composable (Track) -> Unit, current: Track?, modifier: Modifier
+    player: Player?, play: (List<Track>, Int) -> Unit, actions: @Composable (Track) -> Unit, current: Track?, addAll: (List<Track>) -> Unit, modifier: Modifier
 ) {
     val context = LocalContext.current
     val inside = tracks.filter { it.path.startsWith(dir) }
@@ -68,6 +68,7 @@ fun FolderPage(
             Button({ player?.shuffleModeEnabled = false; play(inside.shuffled(), 0) }, enabled = inside.isNotEmpty()) { Text("Shuffle") }
             OutlinedButton({ queue(player?.run { if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1 } ?: 0, "Playing next") }) { Text("Play next") }
             OutlinedButton({ queue(player?.mediaItemCount ?: 0, "Added to queue") }) { Text("Add to queue") }
+            OutlinedButton({ addAll(inside) }, enabled = inside.isNotEmpty()) { Text("Add to playlist") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             listOf("Default", "Title", "Artist", "Newest", "Longest").forEach { FilterChip(sort == it, { setSort(it) }, { Text(it) }) }
@@ -75,7 +76,7 @@ fun FolderPage(
         // a fresh list for every folder, so each one starts at the top
         key(dir) {
             LazyColumn(Modifier.weight(1f)) {
-                items(folders, key = { "d" + it.first }) { (name, list) -> FolderLine("$name (${list.size})", Icons.Outlined.Folder) { open("$dir$name/") } }
+                items(folders, key = { "d" + it.first }) { (name, list) -> FolderLine("$name (${list.size})", Icons.Outlined.Folder, { Btn(Icons.Outlined.PlaylistAdd, "Add folder to playlist") { addAll(list) } }) { open("$dir$name/") } }
                 itemsIndexed(songs) { i, t -> Line(t, t.title, t.artist, t.id == current?.id, { actions(t) }) { play(songs, i) } }
             }
         }

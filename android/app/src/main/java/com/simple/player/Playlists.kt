@@ -1,6 +1,7 @@
 package com.simple.player
 
 import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -42,27 +44,46 @@ fun TrackMenu(next: () -> Unit, queue: () -> Unit, add: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlaylistPicker(track: Track, close: () -> Unit) {
+fun PlaylistPicker(songs: List<Track>, close: () -> Unit) {
     val context = LocalContext.current
     val lists = remember { load(context) }
-    var name by remember { mutableStateOf("") }
+    var naming by remember { mutableStateOf(false) }
+    val ids = songs.map { it.id }
     fun add(to: String) {
-        store(context, lists + (to to (lists[to].orEmpty() - track.id + track.id)))
+        val old = lists[to].orEmpty()
+        val had = old.toHashSet()
+        val new = ids.filter { it !in had }
+        store(context, lists + (to to (old + new)))
+        Toast.makeText(context, "${new.size} added to $to", Toast.LENGTH_SHORT).show()
         close()
     }
+    if (naming) NameDialog(lists.keys, { naming = false }) { add(it) }
+    ModalBottomSheet(close) {
+        Text("Add to playlist", Modifier.padding(horizontal = 16.dp), fontSize = 22.sp)
+        Text(if (songs.size == 1) songs[0].title else "${songs.size} songs", Modifier.padding(horizontal = 16.dp),
+            maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LazyColumn(Modifier.heightIn(max = 420.dp)) {
+            item { FolderLine("New playlist", Icons.Outlined.Add) { naming = true } }
+            items(lists.keys.toList()) { name ->
+                val done = lists[name].orEmpty().containsAll(ids)
+                FolderLine("$name (${lists[name]!!.size})", if (done) Icons.Outlined.Check else Icons.Outlined.LibraryMusic) { add(name) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NameDialog(taken: Set<String>, close: () -> Unit, done: (String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    val clean = name.trim()
+    val free = clean.isNotEmpty() && clean !in taken && clean != LIKED
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("Add to playlist") },
-        text = {
-            Column {
-                LazyColumn(Modifier.heightIn(max = 240.dp)) {
-                    items(lists.keys.toList()) { Text(it, Modifier.fillMaxWidth().clickable { add(it) }.padding(vertical = 12.dp)) }
-                }
-                OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("New playlist name") })
-            }
-        },
-        confirmButton = { TextButton({ add(name.trim()) }, enabled = name.isNotBlank()) { Text("Create and add") } },
+        title = { Text("New playlist") },
+        text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("Name") }) },
+        confirmButton = { TextButton({ close(); done(clean) }, enabled = free) { Text("Create") } },
         dismissButton = { TextButton(close) { Text("Cancel") } })
 }
 
@@ -74,11 +95,14 @@ fun PlaylistsPage(tracks: List<Track>, favorites: Set<String>, opened: String?, 
     var lists by remember { mutableStateOf(load(context)) }
     val byId = remember(tracks) { tracks.associateBy { it.id } }
     fun save(new: Map<String, List<Long>>) { lists = new; store(context, new) }
+    var naming by remember { mutableStateOf(false) }
+    if (naming) NameDialog(lists.keys, { naming = false }) { save(lists + (it to emptyList())); open(it) }
     LazyColumn(modifier) {
         if (opened == null) {
+            item { Button({ naming = true }, Modifier.padding(horizontal = 16.dp)) { Text("New playlist") } }
             item { FolderLine("$LIKED (${favorites.size})", Icons.Filled.Favorite) { open(LIKED) } }
             items(lists.keys.toList()) { FolderLine("$it (${lists[it]!!.size})", Icons.Outlined.LibraryMusic) { open(it) } }
-            item { Text("To create a playlist, open a track's menu and choose Add to playlist.", Modifier.padding(16.dp)) }
+            item { Text("Add songs from a track's menu, or a whole folder with the button next to it.", Modifier.padding(16.dp)) }
         } else {
             val songs = if (opened == LIKED) tracks.filter { "${it.id}" in favorites } else lists[opened].orEmpty().mapNotNull { byId[it] }
             item {

@@ -182,7 +182,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     val root = if (folder.isEmpty()) (if (view == "Folders") "primary:" else "") else if (folder.endsWith(":")) folder else "$folder/"
     var opened by remember { mutableStateOf<String?>(null) }
     var dir by remember(root) { mutableStateOf(root) }
-    var picking by remember { mutableStateOf<Track?>(null) }
+    var picking by remember { mutableStateOf<List<Track>?>(null) }
     picking?.let { t -> PlaylistPicker(t) { picking = null } }
     fun playNext(t: Track) = player?.run {
         addMediaItem(if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1, t.item())
@@ -208,7 +208,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 Row {
                     TextButton({ lyrics = !lyrics }) { Text(if (lyrics) "Show cover" else "Lyrics") }
                     TextButton({ favorite(current.id) }) { Text(if ("${current.id}" in favorites) "Liked" else "Like") }
-                    TextButton({ picking = current }) { Text("Add to playlist") }
+                    TextButton({ picking = listOf(current) }) { Text("Add to playlist") }
                 }
                 Spacer(Modifier.height(20.dp))
                 Text(current.title, fontWeight = FontWeight.Medium)
@@ -295,8 +295,8 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
             if (tab == 1 && query.isBlank() && player != null) QueueList(player, tracks, current, Modifier.weight(1f).alpha(fade.value))
             else if (tab == 0 && root.isNotEmpty() && query.isBlank() && granted) FolderPage(tracks, root, dir, { dir = it }, sort,
                 { sort = it; prefs(context).edit().putString("sort", it).apply() }, player, { list, i -> play(list, i) },
-                { t -> FolderActions(t, "${t.id}" in favorites, { favorite(t.id) }, { playNext(t) }, { enqueue(t) }, { picking = t }) },
-                current, Modifier.weight(1f))
+                { t -> FolderActions(t, "${t.id}" in favorites, { favorite(t.id) }, { playNext(t) }, { enqueue(t) }, { picking = listOf(t) }) },
+                current, { picking = it }, Modifier.weight(1f))
             else if (tab == 3 && query.isBlank()) PlaylistsPage(tracks, favorites, opened, { opened = it }, { list, i -> play(list, i) }, Modifier.weight(1f).alpha(fade.value))
             else LazyColumn(Modifier.weight(1f).alpha(fade.value)) {
                 if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text("Allow access to music") } }
@@ -335,7 +335,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                     itemsIndexed(shown) { i, t ->
                     Line(t, t.title, t.artist, t.id == current?.id, {
                         Btn(if ("${t.id}" in favorites) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite") { favorite(t.id) }
-                        TrackMenu({ playNext(t) }, { enqueue(t) }, { picking = t })
+                        TrackMenu({ playNext(t) }, { enqueue(t) }, { picking = listOf(t) })
                     }) { play(shown, i) }
                 }
                 }
@@ -430,9 +430,10 @@ private fun embeddedCover(context: Context, uri: Uri): ImageBitmap? {
 }
 
 @Composable
-fun FolderLine(name: String, icon: ImageVector, click: () -> Unit) {
+fun FolderLine(name: String, icon: ImageVector, action: @Composable () -> Unit = {}, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = click).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null)
-        Text(name, Modifier.padding(start = 16.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(name, Modifier.weight(1f).padding(start = 16.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        action()
     }
 }
