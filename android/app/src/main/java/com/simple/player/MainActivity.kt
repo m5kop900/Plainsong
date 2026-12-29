@@ -94,7 +94,7 @@ fun loadTracks(c: Context): List<Track> {
     return out
 }
 
-private fun Track.item() = MediaItem.Builder().setMediaId(id.toString()).setUri(uri)
+fun Track.item() = MediaItem.Builder().setMediaId(id.toString()).setUri(uri)
     .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).build()).build()
 
 class MainActivity : ComponentActivity() {
@@ -181,6 +181,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     var view by remember { mutableStateOf(prefs(context).getString("view", "Albums")!!) }
     val root = if (folder.isEmpty()) (if (view == "Folders") "primary:" else "") else if (folder.endsWith(":")) folder else "$folder/"
     var opened by remember { mutableStateOf<String?>(null) }
+    var dir by remember(root) { mutableStateOf(root) }
     var picking by remember { mutableStateOf<Track?>(null) }
     picking?.let { t -> PlaylistPicker(t) { picking = null } }
     fun playNext(t: Track) = player?.run {
@@ -190,7 +191,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     LaunchedEffect(folder) { album = null }
     fun up() { album = if (root.isEmpty()) null else album?.dropLast(1)?.let { it.take(maxOf(it.lastIndexOf('/'), it.indexOf(':')) + 1) }?.takeIf { it != root } }
 
-    BackHandler(full || album != null || tab != 0) { if (full) full = false else if (album != null) up() else if (tab == 3 && opened != null) opened = null else tab = 0 }
+    BackHandler(full || album != null || tab != 0 || (root.isNotEmpty() && dir != root)) { if (full) full = false else if (tab == 0 && dir != root) dir = parentOf(dir) else if (album != null) up() else if (tab == 3 && opened != null) opened = null else tab = 0 }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         AnimatedContent(full, Modifier.weight(1f), label = "player", transitionSpec = {
@@ -257,7 +258,14 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 Text(title, Modifier.weight(1f), fontFamily = Serif, fontSize = 38.sp, lineHeight = 42.sp)
                 if (album != null && tab == 0 && query.isBlank()) Btn(Icons.Outlined.ArrowBack, "Back") { up() }
             }
-            if (((album != null || root.isNotEmpty()) && tab == 0) || query.isNotBlank()) {
+            if (folder.isEmpty() && tab == 0 && album == null && query.isBlank()) {
+                Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+                    listOf("Albums", "Folders").forEach { name ->
+                        FilterChip(view == name, { view = name; prefs(context).edit().putString("view", name).apply() }, { Text(name) })
+                    }
+                }
+            }
+            if ((album != null && tab == 0) || query.isNotBlank()) {
                 val bulk = if (query.isBlank() && root.isNotEmpty() && album != FAVORITES) tracks.filter { it.path.startsWith(album ?: root) } else shown
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                     Button({ player?.shuffleModeEnabled = false; play(bulk.shuffled(), 0) }, enabled = bulk.isNotEmpty()) { Text("Shuffle") }
@@ -276,13 +284,6 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                     }
                 }
             }
-            if (folder.isEmpty() && tab == 0 && album == null && query.isBlank()) {
-                Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-                    listOf("Albums", "Folders").forEach { name ->
-                        FilterChip(view == name, { view = name; prefs(context).edit().putString("view", name).apply() }, { Text(name) })
-                    }
-                }
-            }
             if (root.isEmpty() && tab == 0 && album == null && query.isBlank() && granted) {
                 Button({ player?.shuffleModeEnabled = false; play(tracks.shuffled(), 0) }, Modifier.padding(horizontal = 16.dp), enabled = tracks.isNotEmpty()) { Text("Shuffle all") }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
@@ -292,6 +293,10 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 }
             }
             if (tab == 1 && query.isBlank() && player != null) QueueList(player, tracks, current, Modifier.weight(1f).alpha(fade.value))
+            else if (tab == 0 && root.isNotEmpty() && query.isBlank() && granted) FolderPage(tracks, root, dir, { dir = it }, sort,
+                { sort = it; prefs(context).edit().putString("sort", it).apply() }, player, { list, i -> play(list, i) },
+                { t -> FolderActions(t, "${t.id}" in favorites, { favorite(t.id) }, { playNext(t) }, { enqueue(t) }, { picking = t }) },
+                current, Modifier.weight(1f))
             else if (tab == 3 && query.isBlank()) PlaylistsPage(tracks, favorites, opened, { opened = it }, { list, i -> play(list, i) }, Modifier.weight(1f).alpha(fade.value))
             else LazyColumn(Modifier.weight(1f).alpha(fade.value)) {
                 if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text("Allow access to music") } }
