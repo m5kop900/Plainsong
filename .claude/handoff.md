@@ -1,15 +1,23 @@
-# Handoff (v0.14)
+# Handoff (v0.17)
 
 ## Done
 Albums and folder views, search, sort, queue (drag, play next, remove), playlists, favorites, lyrics (.lrc), settings,
 backup export/import, notification buttons, configurable widget (`Widget.kt`, `WidgetSettings.kt`).
+v0.17: tap handlers read the current player; backup keeps clips under 30 s; pure logic moved to `Library.kt`
+with tests in `app/src/test` (CI runs them before building).
 
 ## Verify first
-- Recent versions were never compiled by their author: check the latest Actions run.
+- CI was green up to run 15 (before v0.17). Check the run for v0.17: the app itself was not compiled locally
+  (no Android SDK reachable); only `Library.kt` and its tests were.
 - Untested on device: widget, backup, playlists, folder page, Android 8/9 paths.
-- "Tap does not start playing" (hardened in v0.4, cause unconfirmed).
+- "Tap does not start playing": cause still unconfirmed.
+- "Opening a folder jumps straight back": no cause found in the v0.16 code; waiting for a device test.
+- Signing secrets `SIGNING_KEY` / `SIGNING_PASSWORD`: not confirmed to be set.
 
-- "Opening a folder jumps straight back" was reported on v0.14; v0.15 moved the position out of composition. Unconfirmed.
+## Noticed, not changed
+- Folders view with no chosen folder lists internal storage only, not the SD card.
+- With a music folder chosen, Home has no Favorites row (still under Playlists), and the old folder code
+  in `MainActivity.kt` is unreachable.
 
 ## Next
-See `ROADMAP.md`.
+Finish section 1 of `ROADMAP.md` after the device test, then section 2 (editors).

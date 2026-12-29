@@ -5,7 +5,7 @@
 - [ ] Confirm folders open and stay open
 - [ ] Confirm tap on a track starts playback
 - [ ] Fixed signing key set up, updates install over the old version (CI support is done)
-- [ ] Unit tests for folder, playlist and backup logic
+- [x] Unit tests for folder, playlist and backup logic
 
 ## 2. Built-in editors
 ### Metadata editor
