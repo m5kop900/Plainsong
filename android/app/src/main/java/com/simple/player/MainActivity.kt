@@ -173,7 +173,6 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     val fade = key(tab, album) { remember { Animatable(if (anim) 0f else 1f) } }
     LaunchedEffect(fade) { fade.animateTo(1f, tween(220)) }
     val current = tracks.find { it.id.toString() == player?.currentMediaItem?.mediaId }
-    BackHandler(full || album != null || tab != 0) { if (full) full = false else if (album != null) up() else tab = 0 }
 
     fun play(list: List<Track>, index: Int) = player?.run { setMediaItems(list.map { it.item() }, index, 0); prepare(); playWhenReady = true }
 
@@ -182,6 +181,8 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     val root = if (folder.isEmpty() || folder.endsWith(":")) folder else "$folder/"
     LaunchedEffect(folder) { album = null }
     fun up() { album = if (root.isEmpty()) null else album?.dropLast(1)?.let { it.take(maxOf(it.lastIndexOf('/'), it.indexOf(':')) + 1) }?.takeIf { it != root } }
+
+    BackHandler(full || album != null || tab != 0) { if (full) full = false else if (album != null) up() else tab = 0 }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         AnimatedContent(full, Modifier.weight(1f), label = "player", transitionSpec = {
