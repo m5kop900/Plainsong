@@ -302,12 +302,6 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                             "Longest" -> all.sortedByDescending { a -> a.second.sumOf { it.duration } }
                             else -> all
                         }
-                    }
-                    if (favorites.isNotEmpty()) item {
-                        Row(Modifier.fillMaxWidth().clickable { album = FAVORITES }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Favorite, null)
-                            Text("Favorites", Modifier.padding(start = 16.dp))
-                        }
                     } }
             if (tab == 1 && query.isBlank() && player != null) QueueList(player, tracks, current, Modifier.weight(1f).alpha(fade.value))
             else if (tab == 0 && root.isNotEmpty() && query.isBlank() && granted) FolderPage(tracks, root, dir, { dir = it }, sort,
@@ -319,6 +313,12 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text("Allow access to music") } }
                 else if (tab == 2 && query.isBlank()) item { Settings(player, tracks.size, theme, onTheme, anim, { anim = it }, { reload++ }) }
                 else if (root.isEmpty() && tab == 0 && album == null && query.isBlank()) {
+                    if (favorites.isNotEmpty()) item {
+                        Row(Modifier.fillMaxWidth().clickable { album = FAVORITES }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Favorite, null)
+                            Text("Favorites", Modifier.padding(start = 16.dp))
+                        }
+                    }
                     itemsIndexed(albums) { _, (name, list) -> Line(list[0], name, "${list.size} tracks") { album = name } }
                 } else {
                     if (root.isNotEmpty() && tab == 0 && query.isBlank() && album != FAVORITES) {
@@ -374,7 +374,7 @@ fun Btn(icon: ImageVector, label: String, on: Boolean = false, click: () -> Unit
 @Composable
 fun Cover(track: Track, modifier: Modifier) {
     val context = LocalContext.current
-    val image by produceState(covers.get(track.id), track.id) {
+    val image by produceState<ImageBitmap?>(covers.get(track.id), track.id) {
         value = covers.get(track.id) ?: withContext(Dispatchers.IO) {
             runCatching {
                 if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(track.uri, Size(256, 256), null).asImageBitmap()
