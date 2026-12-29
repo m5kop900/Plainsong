@@ -1,12 +1,13 @@
-# Handoff (v0.10)
+# Handoff (v0.14)
 
-## State
-Features listed in README are implemented. Recent versions have not been compiled or tested by the author of the code; check the latest Actions run first.
+## Done
+Albums and folder views, search, sort, queue (drag, play next, remove), playlists, favorites, lyrics (.lrc), settings,
+backup export/import, notification buttons, configurable widget (`Widget.kt`, `WidgetSettings.kt`).
 
-## Open issues
-- "Tap a track does not start playing" was reported; hardened in v0.4 but root cause not confirmed.
-- Android 13+ notification may hide the repeat button (limited slots).
-- Android 8/9 paths (cover art, folder filter) untested.
+## Verify first
+- Recent versions were never compiled by their author: check the latest Actions run.
+- Untested on device: widget, backup, playlists, folder page, Android 8/9 paths.
+- "Tap does not start playing" (hardened in v0.4, cause unconfirmed).
 
-## Missing
-Recently played, track details, search inside folder, per-track play next, built-in 10-band EQ, multiple queues, tag editor, rename / change cover, embedded lyrics, widget, stable signing key for CI.
+## Next
+See `ROADMAP.md`.

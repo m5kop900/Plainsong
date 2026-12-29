@@ -20,7 +20,9 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 
 /** item key, label, button id (0 = not a button) */
-val widgetParts = listOf(Triple("cover", "Cover", 0), Triple("title", "Title", 0), Triple("artist", "Artist", 0),
+fun widgetDefault(key: String) = key !in listOf("shuffle", "fav", "repeat")
+
+val widgetParts = listOf(Triple("progress", "Progress bar", 0), Triple("cover", "Cover", 0), Triple("title", "Title", 0), Triple("artist", "Artist", 0),
     Triple("prev", "Previous", R.id.prev), Triple("play", "Play / pause", R.id.play), Triple("next", "Next", R.id.next),
     Triple("shuffle", "Shuffle", R.id.shuffle), Triple("fav", "Favorite", R.id.fav), Triple("repeat", "Repeat", R.id.repeat))
 
@@ -54,9 +56,40 @@ class Widget : AppWidgetProvider() {
                 .putString("wTitle", player.mediaMetadata.title?.toString())
                 .putString("wArtist", player.mediaMetadata.artist?.toString())
                 .putBoolean("wPlaying", player.isPlaying).putBoolean("wShuffle", player.shuffleModeEnabled)
-                .putInt("wRepeat", player.repeatMode).apply()
+                .putInt("wRepeat", player.repeatMode)
+                .putLong("wPos", player.currentPosition).putLong("wDur", player.duration.coerceAtLeast(0)).apply()
             update(c)
         }
+
+        /** only the bar and elapsed time, once a second */
+        fun progress(c: Context, player: Player) {
+            val manager = AppWidgetManager.getInstance(c)
+            val ids = manager.getAppWidgetIds(ComponentName(c, Widget::class.java))
+            if (ids.isEmpty()) return
+            val v = RemoteViews(c.packageName, R.layout.widget)
+            bar(c, v, player.currentPosition, player.duration.coerceAtLeast(0))
+            manager.partiallyUpdateAppWidget(ids, v)
+        }
+
+        private fun time(ms: Long) = "%02d:%02d".format(ms / 60000, ms / 1000 % 60)
+
+        private fun ink(c: Context) = if (Color.luminance(prefs(c).getInt("wColor", 0xFF1B1D30.toInt())) > 0.4f) 0xFF1A1A17.toInt() else 0xFFE4E2EC.toInt()
+
+        private fun bar(c: Context, v: RemoteViews, position: Long, duration: Long) {
+            val out = Bitmap.createBitmap(600, 18, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink(c); alpha = 60 }
+            canvas.drawRoundRect(0f, 3f, 600f, 15f, 6f, 6f, paint)
+            paint.alpha = 255
+            val x = if (duration > 0) 600f * position.coerceIn(0, duration) / duration else 0f
+            canvas.drawRoundRect(0f, 3f, x, 15f, 6f, 6f, paint)
+            v.setImageViewBitmap(R.id.bar, out)
+            v.setTextViewText(R.id.pos, time(position))
+            v.setTextViewText(R.id.dur, time(duration))
+        }
+
+        private var coverId: String? = null
+        private var coverArt: Bitmap? = null
 
         fun update(c: Context) {
             val manager = AppWidgetManager.getInstance(c)
@@ -67,22 +100,30 @@ class Widget : AppWidgetProvider() {
         private fun views(c: Context): RemoteViews {
             val p = prefs(c)
             val v = RemoteViews(c.packageName, R.layout.widget)
-            fun shown(key: String) = p.getBoolean("w_$key", key !in listOf("shuffle", "repeat"))
-            val back = p.getInt("wColor", 0xFF14140F.toInt())
+            fun shown(key: String) = p.getBoolean("w_$key", widgetDefault(key))
+            val back = p.getInt("wColor", 0xFF1B1D30.toInt())
             val alpha = p.getInt("wAlpha", 85) * 255 / 100
-            val ink = if (Color.luminance(back) > 0.4f) 0xFF1A1A17.toInt() else 0xFFF0EDE4.toInt()
+            val ink = ink(c)
             val id = p.getString("wId", null)
-            val cover = id?.toLongOrNull()?.let {
-                runCatching { embeddedCover(c, ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it))?.asAndroidBitmap() }.getOrNull()
+            if (id != coverId) {
+                coverId = id
+                coverArt = id?.toLongOrNull()?.let {
+                    runCatching { embeddedCover(c, ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it))?.asAndroidBitmap() }.getOrNull()
+                }
             }
-
+            val cover = coverArt
             val blurred = p.getBoolean("wBlur", false) && cover != null
             if (blurred) v.setImageViewBitmap(R.id.bg, blur(cover!!, back)) else v.setImageViewResource(R.id.bg, R.drawable.widget_bg)
             v.setInt(R.id.bg, "setColorFilter", if (blurred) 0 else back)
             v.setInt(R.id.bg, "setImageAlpha", alpha)
 
-            v.setViewVisibility(R.id.cover, if (shown("cover") && cover != null) View.VISIBLE else View.GONE)
-            if (cover != null) v.setImageViewBitmap(R.id.cover, Bitmap.createScaledBitmap(cover, 160, 160, true))
+            v.setViewVisibility(R.id.cover, if (shown("cover")) View.VISIBLE else View.GONE)
+            if (cover != null) v.setImageViewBitmap(R.id.cover, Bitmap.createScaledBitmap(cover, 200, 200, true))
+            else v.setImageViewResource(R.id.cover, R.drawable.ic_play)
+            v.setViewVisibility(R.id.progress, if (shown("progress")) View.VISIBLE else View.GONE)
+            v.setTextColor(R.id.pos, ink)
+            v.setTextColor(R.id.dur, ink)
+            bar(c, v, p.getLong("wPos", 0), p.getLong("wDur", 0))
             listOf(Triple(R.id.title, "title", p.getString("wTitle", null) ?: "Plainsong"),
                 Triple(R.id.artist, "artist", p.getString("wArtist", null) ?: "")).forEach { (view, key, text) ->
                 v.setViewVisibility(view, if (shown(key)) View.VISIBLE else View.GONE)

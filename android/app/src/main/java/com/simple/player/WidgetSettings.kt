@@ -31,7 +31,7 @@ class WidgetSettings : ComponentActivity() {
         setContent {
             MaterialTheme(darkColorScheme(primary = Color(0xFFF0EDE4), onPrimary = Color.Black)) {
                 Surface(Modifier.fillMaxSize()) {
-                    var color by remember { mutableIntStateOf(p.getInt("wColor", 0xFF14140F.toInt())) }
+                    var color by remember { mutableIntStateOf(p.getInt("wColor", 0xFF1B1D30.toInt())) }
                     var alpha by remember { mutableFloatStateOf(p.getInt("wAlpha", 85).toFloat()) }
                     var blur by remember { mutableStateOf(p.getBoolean("wBlur", false)) }
                     var hex by remember { mutableStateOf("") }
@@ -40,7 +40,7 @@ class WidgetSettings : ComponentActivity() {
                         Text("Widget", style = MaterialTheme.typography.headlineMedium)
                         Text("Background color")
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            listOf(0xFF000000, 0xFF14140F, 0xFF55554F, 0xFFF5F2EA, 0xFFFFFFFF, 0xFF16233A).forEach {
+                            listOf(0xFF000000, 0xFF14140F, 0xFF55554F, 0xFFF5F2EA, 0xFFFFFFFF, 0xFF1B1D30).forEach {
                                 Box(Modifier.size(40.dp).background(Color(it), CircleShape)
                                     .border(if (color == it.toInt()) 3.dp else 1.dp, Color.Gray, CircleShape).clickable { pick(it.toInt()) })
                             }
@@ -55,7 +55,7 @@ class WidgetSettings : ComponentActivity() {
                         Toggle("Blurred cover as background", blur) { blur = it; apply { putBoolean("wBlur", it) } }
                         Text("Show")
                         widgetParts.forEach { (key, label, _) ->
-                            var on by remember { mutableStateOf(p.getBoolean("w_$key", key !in listOf("shuffle", "repeat"))) }
+                            var on by remember { mutableStateOf(p.getBoolean("w_$key", widgetDefault(key))) }
                             Toggle(label, on) { on = it; apply { putBoolean("w_$key", it) } }
                         }
                         Button({ finish() }) { Text("Done") }

@@ -21,11 +21,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 
 /** the queue: tap to play, drag the handle to reorder, x to remove */
 @Composable
 fun QueueList(player: Player, tracks: List<Track>, current: Track?, modifier: Modifier) {
-    val ids = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+    var version by remember { mutableIntStateOf(0) }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener { override fun onTimelineChanged(timeline: Timeline, reason: Int) { version++ } }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
+    val ids = remember(player, version) { (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId } }
     val rows = remember(ids) { ids.mapIndexed { i, id -> i to id }.toMutableStateList() }
     val byId = remember(tracks) { tracks.associateBy { it.id.toString() } }
     val height = with(LocalDensity.current) { 60.dp.toPx() }
@@ -69,6 +76,11 @@ fun QueueList(player: Player, tracks: List<Track>, current: Track?, modifier: Mo
                     Text(track?.title ?: "?", maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (track?.id == current?.id) FontWeight.Medium else FontWeight.Normal)
                     Text(track?.artist ?: "", maxLines = 1, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Btn(Icons.Outlined.PlaylistPlay, "Play next") {
+                    val from = rows.indexOf(row)
+                    val now = player.currentMediaItemIndex
+                    if (from != now) player.moveMediaItem(from, if (from < now) now else now + 1)
                 }
                 Btn(Icons.Outlined.Close, "Remove") { player.removeMediaItem(rows.indexOf(row)) }
             }

@@ -59,6 +59,7 @@ import kotlinx.coroutines.withContext
 
 fun prefs(c: Context) = c.getSharedPreferences("s", Context.MODE_PRIVATE)
 
+private val covers = android.util.LruCache<Long, ImageBitmap>(80)
 private const val FAVORITES = "\u0000favorites"
 
 data class Track(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri, val path: String = "", val duration: Long = 0, val added: Long = 0)
@@ -143,7 +144,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     var lyrics by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(prefs(context).getString("sort", "Default")!!) }
     var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(player) { while (true) { tick++; delay(500) } }
+    LaunchedEffect(player, full) { while (full) { tick++; delay(500) } }
     DisposableEffect(player) {
         val listener = object : Player.Listener { override fun onEvents(p: Player, events: Player.Events) { tick++ }
             override fun onPlayerError(error: PlaybackException) { Toast.makeText(context, error.errorCodeName, Toast.LENGTH_LONG).show() }
@@ -172,7 +173,8 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     tick.let {}
     val fade = key(tab, album) { remember { Animatable(if (anim) 0f else 1f) } }
     LaunchedEffect(fade) { fade.animateTo(1f, tween(220)) }
-    val current = tracks.find { it.id.toString() == player?.currentMediaItem?.mediaId }
+    val byId = remember(tracks) { tracks.associateBy { it.id.toString() } }
+    val current = byId[player?.currentMediaItem?.mediaId ?: ""]
 
     fun play(list: List<Track>, index: Int) = player?.run { setMediaItems(list.map { it.item() }, index, 0); prepare(); playWhenReady = true }
 
@@ -236,10 +238,9 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                     Icon(Icons.Outlined.Refresh, "Refresh", Modifier.rotate(spin.value))
                 }
             }
-            val queue = if (tab == 1 && player != null) (0 until player.mediaItemCount).mapNotNull { i -> tracks.find { it.id.toString() == player.getMediaItemAt(i).mediaId } } else emptyList()
-            val shown = when {
+            val shown = remember(tracks, query, tab, album, sort, root, favorites) { when {
                 query.isNotBlank() -> tracks.filter { it.title.contains(query, true) || it.album.contains(query, true) }
-                tab == 1 -> queue
+                tab == 1 -> emptyList()
                 album == FAVORITES -> tracks.filter { "${it.id}" in favorites }
                 root.isNotEmpty() && tab == 0 -> (album ?: root).let { at -> tracks.filter { it.path.startsWith(at) && '/' !in it.path.removePrefix(at) } }
                 album != null -> tracks.filter { it.album == album }
@@ -252,6 +253,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                     "Longest" -> list.sortedByDescending { it.duration }
                     else -> list
                 }
+            }
             }
             val title = if (query.isNotBlank()) "Search" else if (tab == 1) "Queue" else if (tab == 2) "Settings" else if (tab == 3) "Playlists" else if (album == FAVORITES) "Favorites" else if (root.isNotEmpty()) album?.dropLast(1)?.substringAfterLast('/')?.substringAfterLast(':') ?: "Home" else album ?: "Home"
             Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -292,17 +294,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                     }
                 }
             }
-            if (tab == 1 && query.isBlank() && player != null) QueueList(player, tracks, current, Modifier.weight(1f).alpha(fade.value))
-            else if (tab == 0 && root.isNotEmpty() && query.isBlank() && granted) FolderPage(tracks, root, dir, { dir = it }, sort,
-                { sort = it; prefs(context).edit().putString("sort", it).apply() }, player, { list, i -> play(list, i) },
-                { t -> FolderActions(t, "${t.id}" in favorites, { favorite(t.id) }, { playNext(t) }, { enqueue(t) }, { picking = listOf(t) }) },
-                current, { picking = it }, Modifier.weight(1f))
-            else if (tab == 3 && query.isBlank()) PlaylistsPage(tracks, favorites, opened, { opened = it }, { list, i -> play(list, i) }, Modifier.weight(1f).alpha(fade.value))
-            else LazyColumn(Modifier.weight(1f).alpha(fade.value)) {
-                if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text("Allow access to music") } }
-                else if (tab == 2 && query.isBlank()) item { Settings(player, tracks.size, theme, onTheme, anim, { anim = it }, { reload++ }) }
-                else if (root.isEmpty() && tab == 0 && album == null && query.isBlank()) {
-                    val albums = tracks.groupBy { it.album }.toList().let { all ->
+            val albums = remember(tracks, homeSort) { tracks.groupBy { it.album }.toList().let { all ->
                         when (homeSort) {
                             "Title" -> all.sortedBy { it.first.lowercase() }
                             "Artist" -> all.sortedBy { it.second[0].artist.lowercase() }
@@ -316,7 +308,17 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                             Icon(Icons.Filled.Favorite, null)
                             Text("Favorites", Modifier.padding(start = 16.dp))
                         }
-                    }
+                    } }
+            if (tab == 1 && query.isBlank() && player != null) QueueList(player, tracks, current, Modifier.weight(1f).alpha(fade.value))
+            else if (tab == 0 && root.isNotEmpty() && query.isBlank() && granted) FolderPage(tracks, root, dir, { dir = it }, sort,
+                { sort = it; prefs(context).edit().putString("sort", it).apply() }, player, { list, i -> play(list, i) },
+                { t -> FolderActions(t, "${t.id}" in favorites, { favorite(t.id) }, { playNext(t) }, { enqueue(t) }, { picking = listOf(t) }) },
+                current, { picking = it }, Modifier.weight(1f))
+            else if (tab == 3 && query.isBlank()) PlaylistsPage(tracks, favorites, opened, { opened = it }, { list, i -> play(list, i) }, Modifier.weight(1f).alpha(fade.value))
+            else LazyColumn(Modifier.weight(1f).alpha(fade.value)) {
+                if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text("Allow access to music") } }
+                else if (tab == 2 && query.isBlank()) item { Settings(player, tracks.size, theme, onTheme, anim, { anim = it }, { reload++ }) }
+                else if (root.isEmpty() && tab == 0 && album == null && query.isBlank()) {
                     itemsIndexed(albums) { _, (name, list) -> Line(list[0], name, "${list.size} tracks") { album = name } }
                 } else {
                     if (root.isNotEmpty() && tab == 0 && query.isBlank() && album != FAVORITES) {
@@ -332,7 +334,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                             }
                         itemsIndexed(folders) { _, (name, list) -> FolderLine("$name (${list.size})", Icons.Outlined.Folder) { album = "$at$name/" } }
                     }
-                    itemsIndexed(shown) { i, t ->
+                    itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
                     Line(t, t.title, t.artist, t.id == current?.id, {
                         Btn(if ("${t.id}" in favorites) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite") { favorite(t.id) }
                         TrackMenu({ playNext(t) }, { enqueue(t) }, { picking = listOf(t) })
@@ -372,12 +374,12 @@ fun Btn(icon: ImageVector, label: String, on: Boolean = false, click: () -> Unit
 @Composable
 fun Cover(track: Track, modifier: Modifier) {
     val context = LocalContext.current
-    val image by produceState<ImageBitmap?>(null, track.id) {
-        value = withContext(Dispatchers.IO) {
+    val image by produceState(covers.get(track.id), track.id) {
+        value = covers.get(track.id) ?: withContext(Dispatchers.IO) {
             runCatching {
-                if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(track.uri, Size(512, 512), null).asImageBitmap()
+                if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(track.uri, Size(256, 256), null).asImageBitmap()
                 else embeddedCover(context, track.uri)
-            }.getOrNull()
+            }.getOrNull()?.also { covers.put(track.id, it) }
         }
     }
     Box(modifier.background(MaterialTheme.colorScheme.surface), Alignment.Center) {
@@ -421,7 +423,7 @@ fun embeddedCover(context: Context, uri: Uri): ImageBitmap? {
         val bytes = reader.embeddedPicture ?: return null
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        options.inSampleSize = maxOf(1, maxOf(options.outWidth, options.outHeight) / 512)
+        options.inSampleSize = maxOf(1, maxOf(options.outWidth, options.outHeight) / 256)
         options.inJustDecodeBounds = false
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
     } finally {

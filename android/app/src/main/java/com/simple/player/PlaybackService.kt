@@ -109,8 +109,20 @@ class PlaybackService : MediaSessionService() {
 
     private fun save() {
         if (player.mediaItemCount == 0) return
+        prefs(this).edit().putInt("index", player.currentMediaItemIndex).putLong("position", player.currentPosition).apply()
+    }
+
+    private fun saveQueue() {
         val ids = (0 until player.mediaItemCount).joinToString(",") { player.getMediaItemAt(it).mediaId }
-        prefs(this).edit().putString("queue", ids).putInt("index", player.currentMediaItemIndex).putLong("position", player.currentPosition).apply()
+        prefs(this).edit().putString("queue", ids).apply()
+    }
+
+    private val progress = object : Runnable {
+        override fun run() {
+            if (!player.isPlaying) return
+            if (getSystemService(android.os.PowerManager::class.java).isInteractive) Widget.progress(this@PlaybackService, player)
+            handler.postDelayed(this, 1000)
+        }
     }
 
     private fun restore() {
@@ -151,7 +163,12 @@ class PlaybackService : MediaSessionService() {
         prefs(this).registerOnSharedPreferenceChangeListener(changes)
         apply()
         player.addListener(object : Player.Listener {
-            override fun onEvents(p: Player, events: Player.Events) = Widget.save(this@PlaybackService, p)
+            override fun onEvents(p: Player, events: Player.Events) {
+                Widget.save(this@PlaybackService, p)
+                handler.removeCallbacks(progress)
+                if (p.isPlaying) handler.postDelayed(progress, 1000)
+            }
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = saveQueue()
         })
         session = MediaSession.Builder(this, player).setCallback(object : MediaSession.Callback {
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
@@ -177,6 +194,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         save()
         handler.removeCallbacks(sleep)
+        handler.removeCallbacks(progress)
         contentResolver.unregisterContentObserver(volume)
         audio.unregisterAudioDeviceCallback(devices)
         prefs(this).unregisterOnSharedPreferenceChangeListener(changes)

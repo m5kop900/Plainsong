@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,15 +39,16 @@ fun FolderPage(
     player: Player?, play: (List<Track>, Int) -> Unit, actions: @Composable (Track) -> Unit, current: Track?, addAll: (List<Track>) -> Unit, modifier: Modifier
 ) {
     val context = LocalContext.current
-    val inside = tracks.filter { it.path.startsWith(dir) }
-    val folders = inside.filter { '/' in it.path.removePrefix(dir) }.groupBy { it.path.removePrefix(dir).substringBefore('/') }.toList().let { all ->
+    val inside = remember(tracks, dir) { tracks.filter { it.path.startsWith(dir) } }
+    val folders = remember(inside, sort) { inside.filter { '/' in it.path.removePrefix(dir) }.groupBy { it.path.removePrefix(dir).substringBefore('/') }.toList().let { all ->
         when (sort) {
             "Newest" -> all.sortedByDescending { f -> f.second.maxOf { it.added } }
             "Longest" -> all.sortedByDescending { f -> f.second.sumOf { it.duration } }
             else -> all.sortedBy { it.first.lowercase() }
         }
     }
-    val songs = inside.filter { '/' !in it.path.removePrefix(dir) }.let { list ->
+    }
+    val songs = remember(inside, sort) { inside.filter { '/' !in it.path.removePrefix(dir) }.let { list ->
         when (sort) {
             "Title" -> list.sortedBy { it.title.lowercase() }
             "Artist" -> list.sortedBy { it.artist.lowercase() }
@@ -54,6 +56,7 @@ fun FolderPage(
             "Longest" -> list.sortedByDescending { it.duration }
             else -> list
         }
+    }
     }
     fun queue(at: Int, label: String) {
         player?.run { addMediaItems(at, inside.map { it.item() }); prepare() }
@@ -77,7 +80,7 @@ fun FolderPage(
         key(dir) {
             LazyColumn(Modifier.weight(1f)) {
                 items(folders, key = { "d" + it.first }) { (name, list) -> FolderLine("$name (${list.size})", Icons.Outlined.Folder, { Btn(Icons.Outlined.PlaylistAdd, "Add folder to playlist") { addAll(list) } }) { open("$dir$name/") } }
-                itemsIndexed(songs) { i, t -> Line(t, t.title, t.artist, t.id == current?.id, { actions(t) }) { play(songs, i) } }
+                itemsIndexed(songs, key = { _, t -> t.id }) { i, t -> Line(t, t.title, t.artist, t.id == current?.id, { actions(t) }) { play(songs, i) } }
             }
         }
     }

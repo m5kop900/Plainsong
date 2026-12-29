@@ -7,6 +7,8 @@ All Kotlin is in `android/app/src/main/java/com/simple/player/` (package `com.si
 - `MainActivity.kt`: UI, library loading (MediaStore), theme
 - `PlaybackService.kt`: ExoPlayer, media session, notification buttons, volume/headphone/sleep logic
 - `Settings.kt`: settings page. `Lyrics.kt`: `.lrc` lyrics
+- `Folders.kt`, `Queue.kt`, `Playlists.kt`, `Backup.kt`, `Widget.kt`, `WidgetSettings.kt`: one feature each
+- Libraries have thousands of tracks: memoize filters and sorts, never walk the whole queue per frame.
 - State lives in SharedPreferences `"s"`; UI and service sync through it.
 
 ## Rules
