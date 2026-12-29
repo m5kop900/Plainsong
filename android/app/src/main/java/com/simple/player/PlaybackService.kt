@@ -50,7 +50,7 @@ class PlaybackService : MediaSessionService() {
     }
     private val changes = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "silence" || key == "sleepAt") apply()
-        if (key == "fav") buttons()
+        if (key == "fav") { buttons(); Widget.update(this) }
     }
 
     private fun button(action: String, name: String, icon: Int) = CommandButton.Builder()
@@ -150,6 +150,9 @@ class PlaybackService : MediaSessionService() {
         audio.registerAudioDeviceCallback(devices, handler)
         prefs(this).registerOnSharedPreferenceChangeListener(changes)
         apply()
+        player.addListener(object : Player.Listener {
+            override fun onEvents(p: Player, events: Player.Events) = Widget.save(this@PlaybackService, p)
+        })
         session = MediaSession.Builder(this, player).setCallback(object : MediaSession.Callback {
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon()

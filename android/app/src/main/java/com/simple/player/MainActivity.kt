@@ -66,11 +66,11 @@ data class Track(val id: Long, val title: String, val artist: String, val album:
 private val Serif = FontFamily(Font(R.font.serif))
 private val Sans = FontFamily(Font(R.font.sans), Font(R.font.sans_medium, FontWeight.Medium))
 
-fun loadTracks(c: Context): List<Track> {
+fun loadTracks(c: Context, all: Boolean = false): List<Track> {
     val base = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
     val modern = Build.VERSION.SDK_INT >= 29
     val cols = arrayOf("_id", "title", "artist", "album", if (modern) "relative_path" else "_data", if (modern) "volume_name" else "_data", "_display_name", "duration", "date_added")
-    val folder = prefs(c).getString("folder", "")!!
+    val folder = if (all) "" else prefs(c).getString("folder", "")!!
     val out = mutableListOf<Track>()
     c.contentResolver.query(base, cols, "is_music != 0" + if (prefs(c).getBoolean("hideShort", false)) " AND duration >= 30000" else "", null, "album, track, title")?.use {
         while (it.moveToNext()) {
@@ -414,7 +414,7 @@ private fun mono(dark: Boolean): ColorScheme {
 }
 
 /** cover art stored inside the file, for Android 8 and 9 */
-private fun embeddedCover(context: Context, uri: Uri): ImageBitmap? {
+fun embeddedCover(context: Context, uri: Uri): ImageBitmap? {
     val reader = MediaMetadataRetriever()
     try {
         reader.setDataSource(context, uri)

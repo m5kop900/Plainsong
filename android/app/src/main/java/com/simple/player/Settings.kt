@@ -4,6 +4,9 @@ import android.content.Intent
 import android.media.audiofx.AudioEffect
 import android.provider.DocumentsContract
 import android.widget.Toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -63,6 +66,22 @@ fun Settings(player: Player?, count: Int, theme: String, onTheme: (String) -> Un
             missing = runCatching { eq.launch(i) }.isFailure
         }) { Text("Equalizer") }
         if (missing) Text("This phone has no system equalizer.")
+        val scope = rememberCoroutineScope()
+        fun run(done: String, work: () -> Unit) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { runCatching(work).isSuccess }
+                Toast.makeText(context, if (ok) done else "That did not work", Toast.LENGTH_SHORT).show()
+                rescan()
+            }
+        }
+        val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) run("Exported") { exportData(context, uri) } }
+        val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) run("Imported. Restart the app to apply settings.") { importData(context, uri) } }
+        Text("Playlists, favorites and settings")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ save.launch("plainsong-backup.json") }) { Text("Export") }
+            OutlinedButton({ open.launch(arrayOf("*/*")) }) { Text("Import") }
+        }
+        OutlinedButton({ context.startActivity(Intent(context, WidgetSettings::class.java)) }) { Text("Customize widget") }
         Text("$count tracks on this phone", fontSize = 13.sp)
     }
 }

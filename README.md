@@ -6,6 +6,7 @@ Based on the design of [simpel-musicplayer](https://github.com/zen-ith4/simpel-m
 - Albums, search, sorting, shuffle all, queue, favorites
 - Synced lyrics from `.lrc` files (choose your music folder in Settings first)
 - Notification controls, sleep timer, speed, system equalizer, pause at zero volume
+- Customizable home screen widget, backup export and import
 - Black and white theme, light and dark
 
 ## Get the APK
