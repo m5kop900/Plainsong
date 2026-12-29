@@ -183,17 +183,15 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     var view by remember { mutableStateOf(prefs(context).getString("view", "Albums")!!) }
     val root = if (folder.isEmpty()) (if (view == "Folders") "primary:" else "") else if (folder.endsWith(":")) folder else "$folder/"
     var opened by remember { mutableStateOf<String?>(null) }
-    var dir by remember(root) { mutableStateOf(root) }
     var picking by remember { mutableStateOf<List<Track>?>(null) }
     picking?.let { t -> PlaylistPicker(t) { picking = null } }
     fun playNext(t: Track) = player?.run {
         addMediaItem(if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1, t.item())
         if (mediaItemCount == 1) prepare()
     }
-    LaunchedEffect(folder) { album = null }
     fun up() { album = if (root.isEmpty()) null else album?.dropLast(1)?.let { it.take(maxOf(it.lastIndexOf('/'), it.indexOf(':')) + 1) }?.takeIf { it != root } }
 
-    BackHandler(full || album != null || tab != 0 || (root.isNotEmpty() && dir != root)) { if (full) full = false else if (tab == 0 && dir != root) dir = parentOf(dir) else if (album != null) up() else if (tab == 3 && opened != null) opened = null else tab = 0 }
+    BackHandler(full || album != null || tab != 0) { if (full) full = false else if (album != null) up() else if (tab == 3 && opened != null) opened = null else tab = 0 }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         AnimatedContent(full, Modifier.weight(1f), label = "player", transitionSpec = {
@@ -304,7 +302,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                         }
                     } }
             if (tab == 1 && query.isBlank() && player != null) QueueList(player, tracks, current, Modifier.weight(1f).alpha(fade.value))
-            else if (tab == 0 && root.isNotEmpty() && query.isBlank() && granted) FolderPage(tracks, root, dir, { dir = it }, sort,
+            else if (tab == 0 && root.isNotEmpty() && query.isBlank() && granted) FolderPage(tracks, root, full, sort,
                 { sort = it; prefs(context).edit().putString("sort", it).apply() }, player, { list, i -> play(list, i) },
                 { t -> FolderActions(t, "${t.id}" in favorites, { favorite(t.id) }, { playNext(t) }, { enqueue(t) }, { picking = listOf(t) }) },
                 current, { picking = it }, Modifier.weight(1f))
