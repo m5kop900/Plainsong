@@ -11,6 +11,6 @@ Based on the design of [simpel-musicplayer](https://github.com/zen-ith4/simpel-m
 
 ## Get the APK
 **Actions → Android APK →** latest successful run **→** `plainsong-apk`.
-CI builds use a temporary debug key, so uninstall the old version before installing a new one.
+Updates install over each other when the repository has the `SIGNING_KEY` (base64 keystore, alias `plainsong`) and `SIGNING_PASSWORD` secrets. Without them CI signs with a temporary debug key.
 
 Build locally (Android SDK, JDK 17, Gradle 8.10.2): `gradle -p android assembleRelease`

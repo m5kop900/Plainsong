@@ -1,8 +1,15 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
 android {
     namespace = "com.simple.player"; compileSdk = 35
-    defaultConfig { applicationId = "com.plainsong.player"; minSdk = 26; targetSdk = 35; versionCode = 15; versionName = "0.15" }
-    buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; signingConfig = signingConfigs.getByName("debug")
+    defaultConfig { applicationId = "com.plainsong.player"; minSdk = 26; targetSdk = 35; versionCode = 16; versionName = "0.16" }
+    val keystore = file("release.jks")
+    signingConfigs {
+        if (keystore.exists()) create("release") {
+            storeFile = keystore; keyAlias = "plainsong"
+            storePassword = System.getenv("SIGNING_PASSWORD"); keyPassword = System.getenv("SIGNING_PASSWORD")
+        }
+    }
+    buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) } }
     lint { checkReleaseBuilds = false }
     buildFeatures { compose = true }
