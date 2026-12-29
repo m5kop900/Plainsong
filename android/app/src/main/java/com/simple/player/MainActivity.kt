@@ -173,9 +173,15 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     val fade = key(tab, album) { remember { Animatable(if (anim) 0f else 1f) } }
     LaunchedEffect(fade) { fade.animateTo(1f, tween(220)) }
     val current = tracks.find { it.id.toString() == player?.currentMediaItem?.mediaId }
-    BackHandler(full || album != null || tab != 0) { if (full) full = false else if (album != null) album = null else tab = 0 }
+    BackHandler(full || album != null || tab != 0) { if (full) full = false else if (album != null) up() else tab = 0 }
 
     fun play(list: List<Track>, index: Int) = player?.run { setMediaItems(list.map { it.item() }, index, 0); prepare(); playWhenReady = true }
+
+    // with a chosen music folder, Home lists it as it is on disk; album then holds a folder prefix
+    val folder = remember(reload) { prefs(context).getString("folder", "")!! }
+    val root = if (folder.isEmpty() || folder.endsWith(":")) folder else "$folder/"
+    LaunchedEffect(folder) { album = null }
+    fun up() { album = if (root.isEmpty()) null else album?.dropLast(1)?.let { it.take(maxOf(it.lastIndexOf('/'), it.indexOf(':')) + 1) }?.takeIf { it != root } }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         AnimatedContent(full, Modifier.weight(1f), label = "player", transitionSpec = {
@@ -200,8 +206,12 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                     Btn(Icons.Outlined.SkipPrevious, "Previous") { player.seekToPrevious() }
                     Btn(if (player.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play or pause") { if (player.isPlaying) player.pause() else player.play() }
                     Btn(Icons.Outlined.SkipNext, "Next") { player.seekToNext() }
-                    Btn(Icons.Outlined.Repeat, "Repeat", player.repeatMode != Player.REPEAT_MODE_OFF) {
-                        player.repeatMode = if (player.repeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
+                    Btn(if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Outlined.RepeatOne else Icons.Outlined.Repeat, "Repeat", player.repeatMode != Player.REPEAT_MODE_OFF) {
+                        player.repeatMode = when (player.repeatMode) {
+                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                            else -> Player.REPEAT_MODE_OFF
+                        }
                     }
                 }
             }
@@ -217,6 +227,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 query.isNotBlank() -> tracks.filter { it.title.contains(query, true) || it.album.contains(query, true) }
                 tab == 1 -> queue
                 album == FAVORITES -> tracks.filter { "${it.id}" in favorites }
+                root.isNotEmpty() && tab == 0 -> (album ?: root).let { at -> tracks.filter { it.path.startsWith(at) && '/' !in it.path.removePrefix(at) } }
                 album != null -> tracks.filter { it.album == album }
                 else -> emptyList()
             }.let { list ->
@@ -228,22 +239,23 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                     else -> list
                 }
             }
-            val title = if (query.isNotBlank()) "Search" else if (tab == 1) "Queue" else if (tab == 2) "Settings" else if (album == FAVORITES) "Favorites" else album ?: "Home"
+            val title = if (query.isNotBlank()) "Search" else if (tab == 1) "Queue" else if (tab == 2) "Settings" else if (album == FAVORITES) "Favorites" else if (root.isNotEmpty()) album?.dropLast(1)?.substringAfterLast('/')?.substringAfterLast(':') ?: "Home" else album ?: "Home"
             Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), fontFamily = Serif, fontSize = 38.sp, lineHeight = 42.sp)
-                if (album != null && tab == 0 && query.isBlank()) Btn(Icons.Outlined.ArrowBack, "Back") { album = null }
+                if (album != null && tab == 0 && query.isBlank()) Btn(Icons.Outlined.ArrowBack, "Back") { up() }
             }
-            if ((album != null && tab == 0) || query.isNotBlank()) {
+            if (((album != null || root.isNotEmpty()) && tab == 0) || query.isNotBlank()) {
+                val bulk = if (query.isBlank() && root.isNotEmpty() && album != FAVORITES) tracks.filter { it.path.startsWith(album ?: root) } else shown
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-                    Button({ player?.shuffleModeEnabled = false; play(shown.shuffled(), 0) }, enabled = shown.isNotEmpty()) { Text("Shuffle") }
+                    Button({ player?.shuffleModeEnabled = false; play(bulk.shuffled(), 0) }, enabled = bulk.isNotEmpty()) { Text("Shuffle") }
                     OutlinedButton({
-                        player?.run { addMediaItems(if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1, shown.map { it.item() }); prepare() }
+                        player?.run { addMediaItems(if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1, bulk.map { it.item() }); prepare() }
                         Toast.makeText(context, "Playing next", Toast.LENGTH_SHORT).show()
-                    }, enabled = shown.isNotEmpty()) { Text("Play next") }
+                    }, enabled = bulk.isNotEmpty()) { Text("Play next") }
                     OutlinedButton({
-                        player?.run { addMediaItems(shown.map { it.item() }); prepare() }
+                        player?.run { addMediaItems(bulk.map { it.item() }); prepare() }
                         Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show()
-                    }, enabled = shown.isNotEmpty()) { Text("Add to queue") }
+                    }, enabled = bulk.isNotEmpty()) { Text("Add to queue") }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                     listOf("Default", "Title", "Artist", "Newest", "Longest").forEach { name ->
@@ -251,7 +263,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                     }
                 }
             }
-            if (tab == 0 && album == null && query.isBlank() && granted) {
+            if (root.isEmpty() && tab == 0 && album == null && query.isBlank() && granted) {
                 Button({ player?.shuffleModeEnabled = false; play(tracks.shuffled(), 0) }, Modifier.padding(horizontal = 16.dp), enabled = tracks.isNotEmpty()) { Text("Shuffle all") }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                     listOf("Default", "Title", "Artist", "Newest", "Longest").forEach { name ->
@@ -259,10 +271,11 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                     }
                 }
             }
-            LazyColumn(Modifier.weight(1f).alpha(fade.value)) {
+            if (tab == 1 && query.isBlank() && player != null) QueueList(player, tracks, current, Modifier.weight(1f).alpha(fade.value))
+            else LazyColumn(Modifier.weight(1f).alpha(fade.value)) {
                 if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text("Allow access to music") } }
                 else if (tab == 2 && query.isBlank()) item { Settings(player, tracks.size, theme, onTheme, anim, { anim = it }, { reload++ }) }
-                else if (tab == 0 && album == null && query.isBlank()) {
+                else if (root.isEmpty() && tab == 0 && album == null && query.isBlank()) {
                     val albums = tracks.groupBy { it.album }.toList().let { all ->
                         when (homeSort) {
                             "Title" -> all.sortedBy { it.first.lowercase() }
@@ -279,11 +292,26 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                         }
                     }
                     itemsIndexed(albums) { _, (name, list) -> Line(list[0], name, "${list.size} tracks") { album = name } }
-                } else itemsIndexed(shown) { i, t ->
+                } else {
+                    if (root.isNotEmpty() && tab == 0 && query.isBlank() && album != FAVORITES) {
+                        val at = album ?: root
+                        if (album == null && favorites.isNotEmpty()) item { FolderLine("Favorites", Icons.Filled.Favorite) { album = FAVORITES } }
+                        val folders = tracks.filter { it.path.startsWith(at) && '/' in it.path.removePrefix(at) }
+                            .groupBy { it.path.removePrefix(at).substringBefore('/') }.toList().let { all ->
+                                when (sort) {
+                                    "Newest" -> all.sortedByDescending { f -> f.second.maxOf { it.added } }
+                                    "Longest" -> all.sortedByDescending { f -> f.second.sumOf { it.duration } }
+                                    else -> all.sortedBy { it.first.lowercase() }
+                                }
+                            }
+                        itemsIndexed(folders) { _, (name, list) -> FolderLine("$name (${list.size})", Icons.Outlined.Folder) { album = "$at$name/" } }
+                    }
+                    itemsIndexed(shown) { i, t ->
                     Line(t, t.title, t.artist, t.id == current?.id, {
                         Btn(if ("${t.id}" in favorites) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite") { favorite(t.id) }
                         Btn(Icons.Outlined.PlaylistAdd, "Add to queue") { enqueue(t) }
-                    }) { if (tab == 1 && query.isBlank()) player?.run { seekTo(i, 0); prepare(); play() } else play(shown, i) }
+                    }) { play(shown, i) }
+                }
                 }
             }
             if (current != null && player != null) {
@@ -312,7 +340,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
 
 @Composable
 fun Btn(icon: ImageVector, label: String, on: Boolean = false, click: () -> Unit) {
-    IconButton(click) { Icon(icon, label, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.65f)) }
+    IconButton(click) { Icon(icon, label, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f)) }
 }
 
 @Composable
@@ -372,5 +400,13 @@ private fun embeddedCover(context: Context, uri: Uri): ImageBitmap? {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
     } finally {
         reader.release()
+    }
+}
+
+@Composable
+fun FolderLine(name: String, icon: ImageVector, click: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = click).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null)
+        Text(name, Modifier.padding(start = 16.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

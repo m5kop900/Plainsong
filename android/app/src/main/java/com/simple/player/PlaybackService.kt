@@ -95,6 +95,10 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private fun saveModes() {
+        prefs(this).edit().putInt("repeat", player.repeatMode).putBoolean("shuffle", player.shuffleModeEnabled).apply()
+    }
+
     private fun apply() {
         val p = prefs(this)
         player.skipSilenceEnabled = p.getBoolean("silence", false)
@@ -129,6 +133,8 @@ class PlaybackService : MediaSessionService() {
         player.setAudioSessionId(id)
         prefs(this).edit().putInt("session", id).apply()
         player.setPlaybackSpeed(prefs(this).getFloat("speed", 1f))
+        player.repeatMode = prefs(this).getInt("repeat", Player.REPEAT_MODE_OFF)
+        player.shuffleModeEnabled = prefs(this).getBoolean("shuffle", false)
         restore()
         player.addListener(object : Player.Listener {
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -137,8 +143,8 @@ class PlaybackService : MediaSessionService() {
                 save()
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { save(); buttons() }
-            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = buttons()
-            override fun onRepeatModeChanged(repeatMode: Int) = buttons()
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { saveModes(); buttons() }
+            override fun onRepeatModeChanged(repeatMode: Int) { saveModes(); buttons() }
         })
         contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volume)
         audio.registerAudioDeviceCallback(devices, handler)

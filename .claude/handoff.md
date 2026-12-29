@@ -1,4 +1,4 @@
-# Handoff (v0.8)
+# Handoff (v0.9)
 
 ## State
 Features listed in README are implemented. Recent versions have not been compiled or tested by the author of the code; check the latest Actions run first.
@@ -9,4 +9,4 @@ Features listed in README are implemented. Recent versions have not been compile
 - Android 8/9 paths (cover art, folder filter) untested.
 
 ## Missing
-Folder tree view, search inside folder, queue reorder/remove, multiple queues, tag editor, rename / change cover, embedded lyrics, widget, stable signing key for CI.
+Recently played, track details, search inside folder, per-track play next, built-in 10-band EQ, multiple queues, tag editor, rename / change cover, embedded lyrics, widget, stable signing key for CI.
