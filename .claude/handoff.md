@@ -1,4 +1,4 @@
-# Handoff (v0.9)
+# Handoff (v0.10)
 
 ## State
 Features listed in README are implemented. Recent versions have not been compiled or tested by the author of the code; check the latest Actions run first.

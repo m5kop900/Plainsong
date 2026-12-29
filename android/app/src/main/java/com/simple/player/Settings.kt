@@ -3,6 +3,7 @@ package com.simple.player
 import android.content.Intent
 import android.media.audiofx.AudioEffect
 import android.provider.DocumentsContract
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -25,6 +26,10 @@ fun Settings(player: Player?, count: Int, theme: String, onTheme: (String) -> Un
     fun choose(value: String) { folder = value; p.edit().putString("folder", value).apply(); rescan() }
     val tree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
+            if (uri.authority != "com.android.externalstorage.documents") {
+                Toast.makeText(context, "Pick the folder from the phone storage list, not Downloads or another app", Toast.LENGTH_LONG).show()
+                return@rememberLauncherForActivityResult
+            }
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             p.edit().putString("tree", uri.toString()).apply()
             choose(DocumentsContract.getTreeDocumentId(uri))
