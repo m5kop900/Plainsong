@@ -165,7 +165,9 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
         favorites = if ("$id" in favorites) favorites - "$id" else favorites + "$id"
         prefs(context).edit().putStringSet("fav", favorites).apply()
     }
-    fun enqueue(t: Track) = player?.run {
+    // tap handlers read this state, so a row remembered from an earlier frame never holds a stale (null) player
+    val live by rememberUpdatedState(player)
+    fun enqueue(t: Track) = live?.run {
         addMediaItem(t.item())
         if (mediaItemCount == 1) prepare()
         Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show()
@@ -176,7 +178,12 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     val byId = remember(tracks) { tracks.associateBy { it.id.toString() } }
     val current = byId[player?.currentMediaItem?.mediaId ?: ""]
 
-    fun play(list: List<Track>, index: Int) = player?.run { setMediaItems(list.map { it.item() }, index, 0); prepare(); playWhenReady = true }
+    fun play(list: List<Track>, index: Int) {
+        val p = live ?: return Toast.makeText(context, "Player is still starting, tap again", Toast.LENGTH_SHORT).show()
+        p.setMediaItems(list.map { it.item() }, index, 0)
+        p.prepare()
+        p.play()
+    }
 
     // with a chosen music folder, Home lists it as it is on disk; album then holds a folder prefix
     val folder = remember(reload) { prefs(context).getString("folder", "")!! }
@@ -185,7 +192,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     var opened by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf<List<Track>?>(null) }
     picking?.let { t -> PlaylistPicker(t) { picking = null } }
-    fun playNext(t: Track) = player?.run {
+    fun playNext(t: Track) = live?.run {
         addMediaItem(if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1, t.item())
         if (mediaItemCount == 1) prepare()
     }
