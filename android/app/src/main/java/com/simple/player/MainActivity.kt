@@ -73,7 +73,7 @@ fun loadTracks(c: Context, all: Boolean = false): List<Track> {
     val cols = arrayOf("_id", "title", "artist", "album", if (modern) "relative_path" else "_data", if (modern) "volume_name" else "_data", "_display_name", "duration", "date_added")
     val folder = if (all) "" else prefs(c).getString("folder", "")!!
     val out = mutableListOf<Track>()
-    c.contentResolver.query(base, cols, "is_music != 0" + if (prefs(c).getBoolean("hideShort", false)) " AND duration >= 30000" else "", null, "album, track, title")?.use {
+    c.contentResolver.query(base, cols, "is_music != 0" + if (!all && prefs(c).getBoolean("hideShort", false)) " AND duration >= 30000" else "", null, "album, track, title")?.use {
         while (it.moveToNext()) {
             // Android 8 and 9 have no relative path or volume columns, so derive both from the full path
             val data = if (modern) "" else it.getString(4) ?: ""
