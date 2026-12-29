@@ -6,6 +6,7 @@ Plainsong is an **Android-only** local music player. The desktop (Electron/Tauri
 All Kotlin is in `android/app/src/main/java/com/simple/player/` (package `com.simple.player`, applicationId `com.plainsong.player`).
 - `MainActivity.kt`: UI, library loading (MediaStore), theme
 - `PlaybackService.kt`: ExoPlayer, media session, notification buttons, volume/headphone/sleep logic
+- `Player.kt`: full screen player
 - `Settings.kt`: settings page. `Lyrics.kt`: `.lrc` lyrics
 - `Folders.kt`, `Queue.kt`, `Playlists.kt`, `Backup.kt`, `Widget.kt`, `WidgetSettings.kt`: one feature each
 - Libraries have thousands of tracks: memoize filters and sorts, never walk the whole queue per frame.

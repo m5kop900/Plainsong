@@ -1,8 +1,9 @@
-# Handoff (v0.17)
+# Handoff (v0.18)
 
 ## Done
 Albums and folder views, search, sort, queue (drag, play next, remove), playlists, favorites, lyrics (.lrc), settings,
 backup export/import, notification buttons, configurable widget (`Widget.kt`, `WidgetSettings.kt`).
+v0.18: redesigned full player in `Player.kt` (not compiled locally, untested on device).
 v0.17: tap handlers read the current player; backup keeps clips under 30 s; pure logic moved to `Library.kt`
 with tests in `app/src/test` (CI runs them before building).
 

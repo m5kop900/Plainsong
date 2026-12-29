@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
@@ -201,34 +202,9 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
         }) { isFull -> Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         tick.let {}
         if (isFull && current != null && player != null) {
-            Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-                Btn(Icons.Outlined.KeyboardArrowDown, "Close") { full = false }
-                if (lyrics) LyricsView(current, player.currentPosition, Modifier.weight(1f).fillMaxWidth()) { player.seekTo(it) }
-                else Cover(current, Modifier.fillMaxWidth(0.8f).aspectRatio(1f))
-                Row {
-                    TextButton({ lyrics = !lyrics }) { Text(if (lyrics) "Show cover" else "Lyrics") }
-                    TextButton({ favorite(current.id) }) { Text(if ("${current.id}" in favorites) "Liked" else "Like") }
-                    TextButton({ picking = listOf(current) }) { Text("Add to playlist") }
-                }
-                Spacer(Modifier.height(20.dp))
-                Text(current.title, fontWeight = FontWeight.Medium)
-                Text(current.artist, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val length = player.duration.coerceAtLeast(1)
-                Slider(player.currentPosition.toFloat().coerceIn(0f, length.toFloat()), { player.seekTo(it.toLong()); tick++ }, valueRange = 0f..length.toFloat())
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    Btn(Icons.Outlined.Shuffle, "Shuffle", player.shuffleModeEnabled) { player.shuffleModeEnabled = !player.shuffleModeEnabled }
-                    Btn(Icons.Outlined.SkipPrevious, "Previous") { player.seekToPrevious() }
-                    Btn(if (player.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play or pause") { if (player.isPlaying) player.pause() else player.play() }
-                    Btn(Icons.Outlined.SkipNext, "Next") { player.seekToNext() }
-                    Btn(if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Outlined.RepeatOne else Icons.Outlined.Repeat, "Repeat", player.repeatMode != Player.REPEAT_MODE_OFF) {
-                        player.repeatMode = when (player.repeatMode) {
-                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                            else -> Player.REPEAT_MODE_OFF
-                        }
-                    }
-                }
-            }
+            PlayerScreen(current, player, player.currentPosition, player.duration, player.isPlaying, player.shuffleModeEnabled, player.repeatMode,
+                "${current.id}" in favorites, lyrics, { favorite(current.id) }, { lyrics = !lyrics }, { picking = listOf(current) },
+                { tick++ }, { full = false }, Modifier.weight(1f).fillMaxWidth())
         } else {
             Row(Modifier.padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Search tracks and albums") })
@@ -355,11 +331,13 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
             }
         }
         } }
+        if (!(full && current != null)) {
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceAround) {
             listOf(0 to Icons.Outlined.Home, 3 to Icons.Outlined.LibraryMusic, 1 to Icons.Outlined.QueueMusic, 2 to Icons.Outlined.Tune).forEach { (i, icon) ->
                 Btn(icon, listOf("Home", "Queue", "Settings", "Playlists")[i], tab == i) { tab = i; album = null; opened = null; full = false; query = "" }
             }
+        }
         }
     }
 }
@@ -370,18 +348,26 @@ fun Btn(icon: ImageVector, label: String, on: Boolean = false, click: () -> Unit
 }
 
 @Composable
-fun Cover(track: Track, modifier: Modifier) {
+fun Cover(track: Track, modifier: Modifier, size: Int = 256) {
     val context = LocalContext.current
-    val image by produceState<ImageBitmap?>(covers.get(track.id), track.id) {
-        value = covers.get(track.id) ?: withContext(Dispatchers.IO) {
+    // only list thumbnails are cached; the big cover of the player is loaded when shown
+    val small = covers.get(track.id)
+    val image by produceState(small, track.id, size) {
+        value = covers.get(track.id)
+        if (value != null && size <= 256) return@produceState
+        val loaded = withContext(Dispatchers.IO) {
             runCatching {
-                if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(track.uri, Size(256, 256), null).asImageBitmap()
-                else embeddedCover(context, track.uri)
-            }.getOrNull()?.also { covers.put(track.id, it) }
+                if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(track.uri, Size(size, size), null).asImageBitmap()
+                else embeddedCover(context, track.uri, size)
+            }.getOrNull()
+        }
+        if (loaded != null) {
+            if (size <= 256) covers.put(track.id, loaded)
+            value = loaded
         }
     }
-    Box(modifier.background(MaterialTheme.colorScheme.surface), Alignment.Center) {
-        image?.let { Image(it, null, Modifier.fillMaxSize()) } ?: Text(track.album.take(1), fontFamily = Serif, fontSize = 22.sp)
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), Alignment.Center) {
+        image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Text(track.album.take(1), fontFamily = Serif, fontSize = if (size > 256) 96.sp else 22.sp)
     }
 }
 
@@ -414,14 +400,14 @@ private fun mono(dark: Boolean): ColorScheme {
 }
 
 /** cover art stored inside the file, for Android 8 and 9 */
-fun embeddedCover(context: Context, uri: Uri): ImageBitmap? {
+fun embeddedCover(context: Context, uri: Uri, size: Int = 256): ImageBitmap? {
     val reader = MediaMetadataRetriever()
     try {
         reader.setDataSource(context, uri)
         val bytes = reader.embeddedPicture ?: return null
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        options.inSampleSize = maxOf(1, maxOf(options.outWidth, options.outHeight) / 256)
+        options.inSampleSize = maxOf(1, maxOf(options.outWidth, options.outHeight) / size)
         options.inJustDecodeBounds = false
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
     } finally {
