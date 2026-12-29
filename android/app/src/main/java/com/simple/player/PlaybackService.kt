@@ -87,6 +87,7 @@ class PlaybackService : MediaSessionService() {
     private fun checkVolume() {
         val silent = audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
         if (silent && player.playWhenReady && prefs(this).getBoolean("zero", true)) {
+            Diag.log("paused: volume is zero")
             player.pause()
             mutedPause = true
         } else if (!silent && mutedPause) {
@@ -137,6 +138,8 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        Diag.init(this)
+        Diag.log("service created")
         audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val attributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
         player = ExoPlayer.Builder(this).setAudioAttributes(attributes, true).setHandleAudioBecomingNoisy(true)
@@ -192,6 +195,7 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
     override fun onDestroy() {
+        Diag.log("service destroyed")
         save()
         handler.removeCallbacks(sleep)
         handler.removeCallbacks(progress)

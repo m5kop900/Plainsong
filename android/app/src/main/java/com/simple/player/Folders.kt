@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -41,8 +42,10 @@ fun FolderPage(
 ) {
     val context = LocalContext.current
     val dir = openFolder.takeIf { it.startsWith(root) } ?: root
-    fun open(path: String) { openFolder = path }
-    BackHandler(!covered && dir != root) { open(parentOf(dir)) }
+    fun open(path: String, why: String) { Diag.log("folder $why: depth ${path.count { it == '/' }}"); openFolder = path }
+    BackHandler(!covered && dir != root) { open(parentOf(dir), "system back") }
+    // a page that reappears at the root without a "back" line in the log was reset, not navigated
+    DisposableEffect(Unit) { Diag.log("folder page shown, depth ${dir.count { it == '/' }}"); onDispose { Diag.log("folder page removed") } }
     val inside = remember(tracks, dir) { tracks.filter { it.path.startsWith(dir) } }
     val split = remember(inside) { splitFolder(inside, dir) { it.path } }
     val folders = remember(split, sort) { split.first.toList().let { all ->
@@ -70,7 +73,7 @@ fun FolderPage(
     Column(modifier) {
         if (dir != root) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(dir.substringAfter(':').trimEnd('/'), Modifier.weight(1f))
-            Btn(Icons.Outlined.ArrowBack, "Back") { open(parentOf(dir)) }
+            Btn(Icons.Outlined.ArrowBack, "Back") { open(parentOf(dir), "back button") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             Button({ player?.shuffleModeEnabled = false; play(inside.shuffled(), 0) }, enabled = inside.isNotEmpty()) { Text("Shuffle") }
@@ -84,7 +87,7 @@ fun FolderPage(
         // a fresh list for every folder, so each one starts at the top
         key(dir) {
             LazyColumn(Modifier.weight(1f)) {
-                items(folders, key = { "d" + it.first }) { (name, list) -> FolderLine("$name (${list.size})", Icons.Outlined.Folder, { Btn(Icons.Outlined.PlaylistAdd, "Add folder to playlist") { addAll(list) } }) { open("$dir$name/") } }
+                items(folders, key = { "d" + it.first }) { (name, list) -> FolderLine("$name (${list.size})", Icons.Outlined.Folder, { Btn(Icons.Outlined.PlaylistAdd, "Add folder to playlist") { addAll(list) } }) { open("$dir$name/", "open") } }
                 itemsIndexed(songs, key = { _, t -> t.id }) { i, t -> Line(t, t.title, t.artist, t.id == current?.id, { actions(t) }) { play(songs, i) } }
             }
         }

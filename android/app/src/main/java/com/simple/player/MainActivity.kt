@@ -98,6 +98,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        Diag.init(this)
+        Diag.log("start ${packageManager.getPackageInfo(packageName, 0).versionName} sdk ${Build.VERSION.SDK_INT}")
         val future = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
         future.addListener({ if (!future.isCancelled) player = future.get() }, ContextCompat.getMainExecutor(this))
         setContent {
@@ -141,7 +143,9 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     LaunchedEffect(player, full) { while (full) { tick++; delay(500) } }
     DisposableEffect(player) {
         val listener = object : Player.Listener { override fun onEvents(p: Player, events: Player.Events) { tick++ }
-            override fun onPlayerError(error: PlaybackException) { Toast.makeText(context, error.errorCodeName, Toast.LENGTH_LONG).show() }
+            override fun onPlaybackStateChanged(playbackState: Int) = Diag.log("state $playbackState")
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = Diag.log("playWhenReady $playWhenReady reason $reason")
+            override fun onPlayerError(error: PlaybackException) { Diag.log("error ${error.errorCodeName} ${error.message}"); Toast.makeText(context, error.errorCodeName, Toast.LENGTH_LONG).show() }
         }
         player?.addListener(listener)
         onDispose { player?.removeListener(listener) }
@@ -173,6 +177,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     val current = byId[player?.currentMediaItem?.mediaId ?: ""]
 
     fun play(list: List<Track>, index: Int) {
+        Diag.log("tap ${list.getOrNull(index)?.id} index $index of ${list.size}, player ${live?.let { "state ${it.playbackState} connected ${it.isConnected}" } ?: "not ready"}")
         val p = live ?: return Toast.makeText(context, "Player is still starting, tap again", Toast.LENGTH_SHORT).show()
         p.setMediaItems(list.map { it.item() }, index, 0)
         p.prepare()

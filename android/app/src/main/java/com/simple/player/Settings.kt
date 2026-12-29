@@ -82,6 +82,11 @@ fun Settings(player: Player?, count: Int, theme: String, onTheme: (String) -> Un
             OutlinedButton({ open.launch(arrayOf("*/*")) }) { Text("Import") }
         }
         OutlinedButton({ context.startActivity(Intent(context, WidgetSettings::class.java)) }) { Text("Customize widget") }
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        OutlinedButton({
+            clipboard.setText(androidx.compose.ui.text.AnnotatedString(Diag.read().ifEmpty { "empty" }))
+            Toast.makeText(context, "Log copied", Toast.LENGTH_SHORT).show()
+        }) { Text("Copy diagnostic log") }
         Text("$count tracks on this phone", fontSize = 13.sp)
     }
 }
