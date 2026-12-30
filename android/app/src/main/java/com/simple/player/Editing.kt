@@ -25,6 +25,9 @@ import kotlinx.coroutines.withContext
 /** which editor is open; global so that any menu can open one */
 object Editors {
     var tags by mutableStateOf<List<Track>?>(null)
+    var lyrics by mutableStateOf<Track?>(null)
+    /** raised after an .lrc is saved, so the player reads it again */
+    var lyricsVersion by mutableIntStateOf(0)
 }
 
 /** Saving runs here, outside any screen, so leaving or rotating cannot stop it halfway. */

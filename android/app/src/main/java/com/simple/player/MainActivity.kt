@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = colors.background) {
                     CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Sans, fontSize = 15.sp)) {
                         App(player, theme) { theme = it; prefs(this).edit().putString("theme", it).apply() }
+                        Editors.lyrics?.let { t -> player?.let { p -> LrcEditor(t, p) { Editors.lyrics = null } } }
                         Editors.tags?.let { TagEditor(it, player) { Editors.tags = null } }
                         SaveStatus()
                     }

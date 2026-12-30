@@ -33,7 +33,7 @@ fun Settings(player: Player?, count: Int, theme: String, onTheme: (String) -> Un
                 Toast.makeText(context, "Pick the folder from the phone storage list, not Downloads or another app", Toast.LENGTH_LONG).show()
                 return@rememberLauncherForActivityResult
             }
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            LrcFiles.allow(context, uri)
             p.edit().putString("tree", uri.toString()).apply()
             choose(DocumentsContract.getTreeDocumentId(uri))
         }
