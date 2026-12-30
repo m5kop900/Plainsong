@@ -65,3 +65,12 @@ class OrderTest {
         assertEquals(listOf(1, 2), moved(listOf(1, 2), listOf(1, 2), 1, -1))
     }
 }
+
+class WidgetFitTest {
+    @Test fun smallWidgetsDropExtras() {
+        assertTrue(widgetFits("play", 110, 40))
+        assertFalse(widgetFits("cover", 180, 200))
+        assertFalse(widgetFits("progress", 300, 100))
+        assertTrue(widgetFits("repeat", 0, 0))
+    }
+}

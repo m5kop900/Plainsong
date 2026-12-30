@@ -84,3 +84,12 @@ fun <T> moved(all: List<T>, visible: List<T>, item: T, by: Int): List<T> {
     if (item !in visible || a < 0 || b < 0) return all
     return all.toMutableList().also { it[a] = other; it[b] = item }
 }
+
+/** whether a widget of this size in dp has room for a part; 0 means the launcher did not say */
+fun widgetFits(part: String, width: Int, height: Int): Boolean = when (part) {
+    "progress" -> height == 0 || height >= 130
+    "artist" -> height == 0 || height >= 90
+    "cover" -> width == 0 || width >= 220
+    "shuffle", "fav", "repeat" -> width == 0 || width >= 250
+    else -> true
+}

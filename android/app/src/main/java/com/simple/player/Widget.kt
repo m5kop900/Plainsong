@@ -29,6 +29,8 @@ val widgetParts = listOf(Triple("progress", "Progress bar", 0), Triple("cover", 
 class Widget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = update(context)
 
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = update(context)
+
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         if (action !in widgetParts.map { it.first }) return super.onReceive(context, intent)
@@ -94,13 +96,20 @@ class Widget : AppWidgetProvider() {
         fun update(c: Context) {
             val manager = AppWidgetManager.getInstance(c)
             val ids = manager.getAppWidgetIds(ComponentName(c, Widget::class.java))
-            if (ids.isNotEmpty()) manager.updateAppWidget(ids, views(c))
+            ids.forEach { id ->
+                val options = manager.getAppWidgetOptions(id)
+                // in portrait a widget is its minimum width and maximum height
+                manager.updateAppWidget(id, views(c, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
+                    options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)))
+            }
         }
 
-        private fun views(c: Context): RemoteViews {
+        fun views(c: Context, width: Int = 0, height: Int = 0): RemoteViews {
             val p = prefs(c)
             val v = RemoteViews(c.packageName, R.layout.widget)
-            fun shown(key: String) = p.getBoolean("w_$key", widgetDefault(key))
+            fun shown(key: String) = p.getBoolean("w_$key", widgetDefault(key)) && widgetFits(key, width, height)
+            val pad = ((if (height in 1..129) 6 else 16) * c.resources.displayMetrics.density).toInt()
+            v.setViewPadding(R.id.content, pad, pad, pad, pad)
             val back = p.getInt("wColor", 0xFF1B1D30.toInt())
             val alpha = p.getInt("wAlpha", 85) * 255 / 100
             val ink = ink(c)
