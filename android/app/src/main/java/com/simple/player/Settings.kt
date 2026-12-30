@@ -59,12 +59,13 @@ fun Settings(player: Player?, count: Int, theme: String, onTheme: (String) -> Un
             sleep = it
             p.edit().putInt("sleep", it).putLong("sleepAt", if (it == 0) 0L else System.currentTimeMillis() + it * 60_000L).apply()
         }
+        EqSettings()
         OutlinedButton({
             val i = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL)
                 .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, p.getInt("session", 0))
                 .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
             missing = runCatching { eq.launch(i) }.isFailure
-        }) { Text("Equalizer") }
+        }) { Text("System equalizer") }
         if (missing) Text("This phone has no system equalizer.")
         val scope = rememberCoroutineScope()
         fun run(done: String, work: () -> Unit) {

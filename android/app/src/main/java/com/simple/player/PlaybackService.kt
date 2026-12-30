@@ -31,6 +31,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var audio: AudioManager
     private val handler = Handler(Looper.getMainLooper())
     private var mutedPause = false
+    private var effects: Effects? = null
     private var unplugPause = false
 
     private val sleep = Runnable {
@@ -50,6 +51,7 @@ class PlaybackService : MediaSessionService() {
     }
     private val changes = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "silence" || key == "sleepAt") apply()
+        if (key == "eqOn" || key == "eqBands") effects?.apply()
         if (key == "fav") { buttons(); Widget.update(this) }
     }
 
@@ -155,6 +157,7 @@ class PlaybackService : MediaSessionService() {
         val id = audio.generateAudioSessionId()
         player.setAudioSessionId(id)
         prefs(this).edit().putInt("session", id).apply()
+        effects = Effects(this, id).also { it.describe(); it.apply() }
         player.setPlaybackSpeed(prefs(this).getFloat("speed", 1f))
         player.repeatMode = prefs(this).getInt("repeat", Player.REPEAT_MODE_OFF)
         player.shuffleModeEnabled = prefs(this).getBoolean("shuffle", false)
@@ -211,6 +214,7 @@ class PlaybackService : MediaSessionService() {
         contentResolver.unregisterContentObserver(volume)
         audio.unregisterAudioDeviceCallback(devices)
         prefs(this).unregisterOnSharedPreferenceChangeListener(changes)
+        effects?.release()
         session?.release()
         player.release()
         session = null
