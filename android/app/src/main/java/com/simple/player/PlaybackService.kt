@@ -113,6 +113,14 @@ class PlaybackService : MediaSessionService() {
         prefs(this).edit().putInt("index", player.currentMediaItemIndex).putLong("position", player.currentPosition).apply()
     }
 
+    private var lastPlayed = -1L
+    private fun remember(id: Long) {
+        if (id == lastPlayed) return
+        lastPlayed = id
+        val p = prefs(this)
+        p.edit().putString("recent", pushRecent(idList(p.getString("recent", "")!!), id).joinToString(",")).apply()
+    }
+
     private fun saveQueue() {
         val ids = (0 until player.mediaItemCount).joinToString(",") { player.getMediaItemAt(it).mediaId }
         prefs(this).edit().putString("queue", ids).apply()
@@ -167,6 +175,7 @@ class PlaybackService : MediaSessionService() {
         apply()
         player.addListener(object : Player.Listener {
             override fun onEvents(p: Player, events: Player.Events) {
+                if (p.isPlaying) p.currentMediaItem?.mediaId?.toLongOrNull()?.let { remember(it) }
                 Widget.save(this@PlaybackService, p)
                 handler.removeCallbacks(progress)
                 if (p.isPlaying) handler.postDelayed(progress, 1000)

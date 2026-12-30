@@ -68,7 +68,7 @@ fun PlaylistPicker(songs: List<Track>, close: () -> Unit) {
 private fun NameDialog(taken: Set<String>, close: () -> Unit, done: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
     val clean = name.trim()
-    val free = clean.isNotEmpty() && clean !in taken && clean != LIKED
+    val free = clean.isNotEmpty() && clean !in taken && clean != LIKED && clean != RECENT
     AlertDialog(
         onDismissRequest = close,
         title = { Text("New playlist") },
@@ -78,6 +78,7 @@ private fun NameDialog(taken: Set<String>, close: () -> Unit, done: (String) -> 
 }
 
 private const val LIKED = "Liked songs"
+private const val RECENT = "Recently played"
 
 @Composable
 fun PlaylistsPage(tracks: List<Track>, favorites: Set<String>, opened: String?, open: (String?) -> Unit, play: (List<Track>, Int) -> Unit, modifier: Modifier) {
@@ -93,22 +94,28 @@ fun PlaylistsPage(tracks: List<Track>, favorites: Set<String>, opened: String?, 
         if (opened == null) {
             item { Button({ naming = true }, Modifier.padding(horizontal = 16.dp)) { Text("New playlist") } }
             item { FolderLine("$LIKED (${favorites.size})", Icons.Filled.Favorite) { open(LIKED) } }
+            item { FolderLine(RECENT, Icons.Outlined.History) { open(RECENT) } }
             items(lists.keys.toList()) { FolderLine("$it (${lists[it]!!.size})", Icons.Outlined.LibraryMusic) { open(it) } }
             item { Text("Add songs from a track's menu, or a whole folder with the button next to it.", Modifier.padding(16.dp)) }
         } else {
-            val songs = if (opened == LIKED) tracks.filter { "${it.id}" in favorites } else lists[opened].orEmpty().mapNotNull { byId[it] }
+            val songs = when (opened) {
+                LIKED -> tracks.filter { "${it.id}" in favorites }
+                RECENT -> idList(prefs(context).getString("recent", "")!!).mapNotNull { byId[it] }
+                else -> lists[opened].orEmpty().mapNotNull { byId[it] }
+            }
+            val own = opened != LIKED && opened != RECENT
             item {
                 Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                     Btn(Icons.Outlined.ArrowBack, "Back") { open(null) }
                     Button({ play(songs, 0) }, enabled = songs.isNotEmpty()) { Text("Play") }
                     OutlinedButton({ play(songs.shuffled(), 0) }, enabled = songs.isNotEmpty()) { Text("Shuffle") }
-                    if (opened != LIKED) TextButton({ save(lists - opened); open(null) }) { Text("Delete") }
+                    if (own) TextButton({ save(lists - opened); open(null) }) { Text("Delete") }
                 }
                 Text(opened, Modifier.padding(16.dp))
             }
             itemsIndexed(songs) { i, t ->
                 Line(t, t.title, t.artist, actions = {
-                    if (opened != LIKED) Btn(Icons.Outlined.Close, "Remove") { save(lists + (opened to (lists[opened].orEmpty() - t.id))) }
+                    if (own) Btn(Icons.Outlined.Close, "Remove") { save(lists + (opened to (lists[opened].orEmpty() - t.id))) }
                 }) { play(songs, i) }
             }
         }

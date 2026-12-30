@@ -64,3 +64,8 @@ fun backupJson(playlists: Map<String, List<Long>>, favorites: Collection<String>
 
 /** ids of the saved paths that exist on this phone, in the saved order */
 fun idsFor(saved: JSONArray, ids: Map<String, Long>): List<Long> = List(saved.length()) { saved.getString(it) }.mapNotNull { ids[it] }
+
+/** newest first, without repeats */
+fun pushRecent(recent: List<Long>, id: Long, limit: Int = 100): List<Long> = (listOf(id) + recent.filter { it != id }).take(limit)
+
+fun idList(text: String): List<Long> = text.split(",").mapNotNull { it.toLongOrNull() }

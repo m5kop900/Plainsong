@@ -49,3 +49,11 @@ class LibraryTest {
         assertEquals("dark", back.getJSONObject("settings").getString("theme"))
     }
 }
+
+class RecentTest {
+    @Test fun newestFirstWithoutRepeats() {
+        assertEquals(listOf(3L, 1L, 2L), pushRecent(listOf(1L, 2L, 3L), 3))
+        assertEquals(listOf(9L, 1L), pushRecent(listOf(1L, 2L), 9, limit = 2))
+        assertEquals(listOf(4L, 5L), idList("4,x,5,"))
+    }
+}
