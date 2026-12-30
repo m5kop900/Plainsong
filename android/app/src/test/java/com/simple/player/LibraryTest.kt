@@ -57,3 +57,11 @@ class RecentTest {
         assertEquals(listOf(4L, 5L), idList("4,x,5,"))
     }
 }
+
+class OrderTest {
+    @Test fun orderAndMoves() {
+        assertEquals(listOf("b", "a", "new"), ordered(listOf("a", "new", "b"), listOf("b", "gone", "a")))
+        assertEquals(listOf(3, 2, 1), moved(listOf(1, 2, 3), listOf(1, 3), 3, -1))
+        assertEquals(listOf(1, 2), moved(listOf(1, 2), listOf(1, 2), 1, -1))
+    }
+}

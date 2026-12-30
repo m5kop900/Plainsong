@@ -69,3 +69,18 @@ fun idsFor(saved: JSONArray, ids: Map<String, Long>): List<Long> = List(saved.le
 fun pushRecent(recent: List<Long>, id: Long, limit: Int = 100): List<Long> = (listOf(id) + recent.filter { it != id }).take(limit)
 
 fun idList(text: String): List<Long> = text.split(",").mapNotNull { it.toLongOrNull() }
+
+/** [names] in the saved order; names that are new keep their place at the end */
+fun ordered(names: Collection<String>, order: List<String>): List<String> {
+    val had = names.toSet()
+    return order.filter { it in had }.distinct() + names.filter { it !in order }
+}
+
+/** swaps [item] with its neighbour among the [visible] ones */
+fun <T> moved(all: List<T>, visible: List<T>, item: T, by: Int): List<T> {
+    val other = visible.getOrNull(visible.indexOf(item) + by) ?: return all
+    val a = all.indexOf(item)
+    val b = all.indexOf(other)
+    if (item !in visible || a < 0 || b < 0) return all
+    return all.toMutableList().also { it[a] = other; it[b] = item }
+}

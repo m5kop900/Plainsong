@@ -2,7 +2,20 @@ package com.simple.player
 
 import android.content.Context
 import android.widget.Toast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.Image
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,9 +31,31 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private fun load(c: Context) = decodePlaylists(prefs(c).getString("playlists", "{}")!!)
+private fun order(c: Context): List<String> = runCatching {
+    val a = JSONArray(prefs(c).getString("playlistOrder", "[]")!!)
+    List(a.length()) { a.getString(it) }
+}.getOrDefault(emptyList())
 
-private fun store(c: Context, lists: Map<String, List<Long>>) = prefs(c).edit().putString("playlists", encodePlaylists(lists)).apply()
+private fun load(c: Context): Map<String, List<Long>> {
+    val lists = decodePlaylists(prefs(c).getString("playlists", "{}")!!)
+    return ordered(lists.keys, order(c)).associateWith { lists.getValue(it) }
+}
+
+private fun store(c: Context, lists: Map<String, List<Long>>) = prefs(c).edit()
+    .putString("playlists", encodePlaylists(lists)).putString("playlistOrder", JSONArray(lists.keys.toList()).toString()).apply()
+
+private fun coverDir(c: Context) = File(c.filesDir, "playlist-covers").apply { mkdirs() }
+
+/** playlist name to picture file name */
+private fun coverNames(c: Context): Map<String, String> = runCatching {
+    val json = JSONObject(prefs(c).getString("plCovers", "{}")!!)
+    json.keys().asSequence().map { it.toString() }.associateWith { json.getString(it) }
+}.getOrDefault(emptyMap())
+
+private fun storeCovers(c: Context, names: Map<String, String>) {
+    prefs(c).edit().putString("plCovers", JSONObject(names).toString()).apply()
+    coverDir(c).listFiles()?.filter { it.name !in names.values }?.forEach { it.delete() }
+}
 
 @Composable
 fun TrackMenu(track: Track, next: () -> Unit, queue: () -> Unit, add: () -> Unit) {
@@ -65,15 +100,15 @@ fun PlaylistPicker(songs: List<Track>, close: () -> Unit) {
 }
 
 @Composable
-private fun NameDialog(taken: Set<String>, close: () -> Unit, done: (String) -> Unit) {
-    var name by remember { mutableStateOf("") }
+private fun NameDialog(taken: Set<String>, close: () -> Unit, initialName: String = "", done: (String) -> Unit) {
+    var name by remember { mutableStateOf(initialName) }
     val clean = name.trim()
     val free = clean.isNotEmpty() && clean !in taken && clean != LIKED && clean != RECENT
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("New playlist") },
+        title = { Text(if (initialName.isEmpty()) "New playlist" else "Rename playlist") },
         text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("Name") }) },
-        confirmButton = { TextButton({ close(); done(clean) }, enabled = free) { Text("Create") } },
+        confirmButton = { TextButton({ close(); done(clean) }, enabled = free) { Text(if (initialName.isEmpty()) "Create" else "Rename") } },
         dismissButton = { TextButton(close) { Text("Cancel") } })
 }
 
@@ -81,13 +116,71 @@ private const val LIKED = "Liked songs"
 private const val RECENT = "Recently played"
 
 @Composable
+private fun Menu(items: List<Pair<String, () -> Unit>>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Btn(Icons.Outlined.MoreVert, "More") { open = true }
+        DropdownMenu(open, { open = false }) {
+            items.forEach { (name, run) -> DropdownMenuItem({ Text(name) }, { open = false; run() }) }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistLine(name: String, count: Int, cover: File?, menu: List<Pair<String, () -> Unit>>, click: () -> Unit) {
+    val image = remember(cover) { cover?.let { runCatching { decodeSampled(it.readBytes(), 128)?.asImageBitmap() }.getOrNull() } }
+    Row(Modifier.fillMaxWidth().clickable(onClick = click).padding(16.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp), Alignment.Center) {
+            if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Icon(Icons.Outlined.LibraryMusic, null)
+        }
+        Text("$name ($count)", Modifier.weight(1f).padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Menu(menu)
+    }
+}
+
+@Composable
 fun PlaylistsPage(tracks: List<Track>, favorites: Set<String>, opened: String?, open: (String?) -> Unit, play: (List<Track>, Int) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var lists by remember { mutableStateOf(load(context)) }
+    var covers by remember { mutableStateOf(coverNames(context)) }
     val byId = remember(tracks) { tracks.associateBy { it.id } }
     fun save(new: Map<String, List<Long>>) { lists = new; store(context, new) }
+    fun saveCovers(new: Map<String, String>) { covers = new; storeCovers(context, new) }
     var naming by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<String?>(null) }
+    var picture by remember { mutableStateOf<String?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val name = picture
+        if (uri != null && name != null) scope.launch {
+            val file = withContext(Dispatchers.IO) {
+                runCatching { File(coverDir(context), "${System.currentTimeMillis()}").apply { writeBytes(TagSave.cover(context, uri).data) } }.getOrNull()
+            }
+            if (file != null) saveCovers(coverNames(context) + (name to file.name))
+            else Toast.makeText(context, "That picture could not be read", Toast.LENGTH_SHORT).show()
+        }
+    }
     if (naming) NameDialog(lists.keys, { naming = false }) { save(lists + (it to emptyList())); open(it) }
+    renaming?.let { old ->
+        NameDialog(lists.keys, { renaming = null }, old) { new ->
+            save(lists.entries.associate { (if (it.key == old) new else it.key) to it.value })
+            covers[old]?.let { saveCovers(covers - old + (new to it)) }
+            if (opened == old) open(new)
+        }
+    }
+    fun shift(name: String, by: Int) {
+        val names = lists.keys.toList()
+        save(moved(names, names, name, by).associateWith { lists.getValue(it) })
+    }
+    fun menu(name: String): List<Pair<String, () -> Unit>> = listOfNotNull(
+        "Rename" to { renaming = name },
+        "Move up" to { shift(name, -1) },
+        "Move down" to { shift(name, 1) },
+        "Change cover" to { picture = name; pick.launch("image/*") },
+        if (name in covers) "Remove cover" to { saveCovers(covers - name) } else null,
+        "Delete" to { save(lists - name); saveCovers(covers - name); if (opened == name) open(null) }
+    )
     val state = rememberLazyListState()
     FastScroll(state, modifier) {
     LazyColumn(Modifier.fillMaxSize(), state) {
@@ -95,7 +188,9 @@ fun PlaylistsPage(tracks: List<Track>, favorites: Set<String>, opened: String?, 
             item { Button({ naming = true }, Modifier.padding(horizontal = 16.dp)) { Text("New playlist") } }
             item { FolderLine("$LIKED (${favorites.size})", Icons.Filled.Favorite) { open(LIKED) } }
             item { FolderLine(RECENT, Icons.Outlined.History) { open(RECENT) } }
-            items(lists.keys.toList()) { FolderLine("$it (${lists[it]!!.size})", Icons.Outlined.LibraryMusic) { open(it) } }
+            items(lists.keys.toList(), key = { "p$it" }) { name ->
+                PlaylistLine(name, lists[name].orEmpty().size, covers[name]?.let { File(coverDir(context), it) }, menu(name)) { open(name) }
+            }
             item { Text("Add songs from a track's menu, or a whole folder with the button next to it.", Modifier.padding(16.dp)) }
         } else {
             val songs = when (opened) {
@@ -105,17 +200,20 @@ fun PlaylistsPage(tracks: List<Track>, favorites: Set<String>, opened: String?, 
             }
             val own = opened != LIKED && opened != RECENT
             item {
-                Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Btn(Icons.Outlined.ArrowBack, "Back") { open(null) }
                     Button({ play(songs, 0) }, enabled = songs.isNotEmpty()) { Text("Play") }
                     OutlinedButton({ play(songs.shuffled(), 0) }, enabled = songs.isNotEmpty()) { Text("Shuffle") }
-                    if (own) TextButton({ save(lists - opened); open(null) }) { Text("Delete") }
+                    Spacer(Modifier.weight(1f))
+                    if (own) Menu(menu(opened))
                 }
                 Text(opened, Modifier.padding(16.dp))
             }
             itemsIndexed(songs) { i, t ->
+                fun change(by: Int) = save(lists + (opened to moved(lists[opened].orEmpty(), songs.map { it.id }, t.id, by)))
                 Line(t, t.title, t.artist, actions = {
-                    if (own) Btn(Icons.Outlined.Close, "Remove") { save(lists + (opened to (lists[opened].orEmpty() - t.id))) }
+                    if (own) Menu(listOf("Move up" to { change(-1) }, "Move down" to { change(1) },
+                        "Remove" to { save(lists + (opened to (lists[opened].orEmpty() - t.id))) }))
                 }) { play(songs, i) }
             }
         }
