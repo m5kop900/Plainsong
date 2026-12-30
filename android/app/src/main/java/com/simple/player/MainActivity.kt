@@ -69,6 +69,31 @@ data class Track(val id: Long, val title: String, val artist: String, val album:
 private val Serif = FontFamily(Font(R.font.serif))
 private val Sans = FontFamily(Font(R.font.sans), Font(R.font.sans_medium, FontWeight.Medium))
 
+private fun Track.row() = Row(id, title, artist, album, path, duration, added)
+private fun Row.track() = Track(id, title, artist, album, ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id), path, duration, added)
+
+private fun cacheFile(c: Context) = java.io.File(c.filesDir, "library.bin")
+
+/** changes whenever the settings or Android's media index do; Android 10 and older cannot tell, so they always query */
+private fun libraryStamp(c: Context): String? {
+    if (Build.VERSION.SDK_INT < 30) return null
+    val volumes = MediaStore.getExternalVolumeNames(c).sorted()
+        .joinToString { "$it:${MediaStore.getVersion(c, it)}:${MediaStore.getGeneration(c, it)}" }
+    return "${prefs(c).getString("folder", "")}|${prefs(c).getBoolean("hideShort", false)}|$volumes"
+}
+
+/** the library of the last run, shown at once while it is checked */
+fun cachedTracks(c: Context): List<Track> = readCache(cacheFile(c))?.second?.map { it.track() }.orEmpty()
+
+/** reuses the cache when nothing has changed; [force] queries anyway (the refresh button) */
+fun library(c: Context, force: Boolean): List<Track> {
+    val stamp = runCatching { libraryStamp(c) }.getOrNull()
+    if (!force && stamp != null) readCache(cacheFile(c))?.let { (old, rows) -> if (old == stamp) return rows.map { it.track() } }
+    val tracks = loadTracks(c)
+    runCatching { writeCache(cacheFile(c), stamp.orEmpty(), tracks.map { it.row() }) }
+    return tracks
+}
+
 fun loadTracks(c: Context, all: Boolean = false): List<Track> {
     val base = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
     val modern = Build.VERSION.SDK_INT >= 29
@@ -137,7 +162,16 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     var reload by remember { mutableIntStateOf(0) }
     var tracks by remember { mutableStateOf(emptyList<Track>()) }
-    LaunchedEffect(granted, reload, TagJob.version) { if (granted) tracks = withContext(Dispatchers.IO) { loadTracks(context) } }
+    // refresh and saved edits query again; a plain start trusts an unchanged cache
+    val asked = remember { intArrayOf(0, TagJob.version) }
+    LaunchedEffect(granted, reload, TagJob.version) {
+        if (!granted) return@LaunchedEffect
+        if (tracks.isEmpty()) tracks = withContext(Dispatchers.IO) { cachedTracks(context) }
+        val force = asked[0] != reload || asked[1] != TagJob.version
+        tracks = withContext(Dispatchers.IO) { library(context, force) }
+        asked[0] = reload
+        asked[1] = TagJob.version
+    }
 
     var tab by remember { mutableIntStateOf(0) }
     var album by remember { mutableStateOf<String?>(null) }
