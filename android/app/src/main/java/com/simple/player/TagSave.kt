@@ -61,6 +61,7 @@ object TagSave {
         }
     }
 
+    @Synchronized
     fun save(c: Context, id: Long, uri: Uri, edit: TagEdit) {
         val folder = dir(c)
         val job = File(folder, "$id.job")
@@ -93,6 +94,7 @@ object TagSave {
     }
 
     /** puts back originals left by an interrupted save; returns the songs still waiting for write access */
+    @Synchronized
     fun recover(c: Context): List<Uri> {
         val folder = dir(c)
         val waiting = mutableListOf<Uri>()
@@ -101,6 +103,9 @@ object TagSave {
             val lines = job.readLines()
             if (lines.size < 3 || !original.exists()) return@forEach
             val uri = Uri.parse(lines[0])
+            // a song removed since then cannot be asked for; its original stays in app storage
+            val gone = runCatching { c.contentResolver.query(uri, arrayOf("_id"), null, null, null)?.use { it.count == 0 } == true }.getOrDefault(false)
+            if (gone) return@forEach
             val done = runCatching {
                 val now = hashOf(c, uri)
                 if (now != lines[1] && now != lines[2]) {
