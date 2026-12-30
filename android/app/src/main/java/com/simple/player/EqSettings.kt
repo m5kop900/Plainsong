@@ -30,14 +30,14 @@ fun EqSettings() {
     }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Equalizer", Modifier.weight(1f))
+            Text(tr("Equalizer"), Modifier.weight(1f))
             Switch(on, { on = it; p.edit().putBoolean("eqOn", it).apply() }, enabled = frequencies.isNotEmpty())
         }
-        if (frequencies.isEmpty()) Text("This phone does not offer a built-in equalizer.", fontSize = 13.sp)
+        if (frequencies.isEmpty()) Text(tr("This phone does not offer a built-in equalizer."), fontSize = 13.sp)
         else if (on) {
             Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 eqPresets.forEach { (name, gains) ->
-                    FilterChip(preset == name, { save(name, presetLevels(gains, frequencies, min, max)) }, { Text(name) })
+                    FilterChip(preset == name, { save(name, presetLevels(gains, frequencies, min, max)) }, { Text(tr(name)) })
                 }
             }
             frequencies.forEachIndexed { i, hz ->

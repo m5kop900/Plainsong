@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -61,9 +62,9 @@ private fun storeCovers(c: Context, names: Map<String, String>) {
 fun TrackMenu(track: Track, next: () -> Unit, queue: () -> Unit, add: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Btn(Icons.Outlined.MoreVert, "More") { open = true }
+        Btn(Icons.Outlined.MoreVert, tr("More")) { open = true }
         DropdownMenu(open, { open = false }) {
-            listOf("Play next" to next, "Add to queue" to queue, "Add to playlist" to add, "Edit info" to { Editors.tags = listOf(track) }).forEach { (name, run) ->
+            listOf(tr("Play next") to next, tr("Add to queue") to queue, tr("Add to playlist") to add, tr("Edit info") to { Editors.tags = listOf(track) }).forEach { (name, run) ->
                 DropdownMenuItem({ Text(name) }, { open = false; run() })
             }
         }
@@ -81,16 +82,16 @@ fun PlaylistPicker(songs: List<Track>, close: () -> Unit) {
         val old = lists[to].orEmpty()
         val all = addUnique(old, ids)
         store(context, lists + (to to all))
-        Toast.makeText(context, "${all.size - old.size} added to $to", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, tr("%s added to %s", all.size - old.size, to), Toast.LENGTH_SHORT).show()
         close()
     }
     if (naming) NameDialog(lists.keys, { naming = false }) { add(it) }
     ModalBottomSheet(close) {
-        Text("Add to playlist", Modifier.padding(horizontal = 16.dp), fontSize = 22.sp)
-        Text(if (songs.size == 1) songs[0].title else "${songs.size} songs", Modifier.padding(horizontal = 16.dp),
+        Text(tr("Add to playlist"), Modifier.padding(horizontal = 16.dp), fontSize = 22.sp)
+        Text(if (songs.size == 1) songs[0].title else tr("%s songs", songs.size), Modifier.padding(horizontal = 16.dp),
             maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
         LazyColumn(Modifier.heightIn(max = 420.dp)) {
-            item { FolderLine("New playlist", Icons.Outlined.Add) { naming = true } }
+            item { FolderLine(tr("New playlist"), Icons.Outlined.Add) { naming = true } }
             items(lists.keys.toList()) { name ->
                 val done = lists[name].orEmpty().containsAll(ids)
                 FolderLine("$name (${lists[name]!!.size})", if (done) Icons.Outlined.Check else Icons.Outlined.LibraryMusic) { add(name) }
@@ -106,10 +107,10 @@ private fun NameDialog(taken: Set<String>, close: () -> Unit, initialName: Strin
     val free = clean.isNotEmpty() && clean !in taken && clean != LIKED && clean != RECENT
     AlertDialog(
         onDismissRequest = close,
-        title = { Text(if (initialName.isEmpty()) "New playlist" else "Rename playlist") },
-        text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("Name") }) },
-        confirmButton = { TextButton({ close(); done(clean) }, enabled = free) { Text(if (initialName.isEmpty()) "Create" else "Rename") } },
-        dismissButton = { TextButton(close) { Text("Cancel") } })
+        title = { Text(tr(if (initialName.isEmpty()) "New playlist" else "Rename playlist")) },
+        text = { OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(tr("Name")) }) },
+        confirmButton = { TextButton({ close(); done(clean) }, enabled = free) { Text(tr(if (initialName.isEmpty()) "Create" else "Rename")) } },
+        dismissButton = { TextButton(close) { Text(tr("Cancel")) } })
 }
 
 private const val LIKED = "Liked songs"
@@ -119,7 +120,7 @@ private const val RECENT = "Recently played"
 private fun Menu(items: List<Pair<String, () -> Unit>>) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Btn(Icons.Outlined.MoreVert, "More") { open = true }
+        Btn(Icons.Outlined.MoreVert, tr("More")) { open = true }
         DropdownMenu(open, { open = false }) {
             items.forEach { (name, run) -> DropdownMenuItem({ Text(name) }, { open = false; run() }) }
         }
@@ -158,7 +159,7 @@ fun PlaylistsPage(tracks: List<Track>, favorites: Set<String>, opened: String?, 
                 runCatching { File(coverDir(context), "${System.currentTimeMillis()}").apply { writeBytes(TagSave.cover(context, uri).data) } }.getOrNull()
             }
             if (file != null) saveCovers(coverNames(context) + (name to file.name))
-            else Toast.makeText(context, "That picture could not be read", Toast.LENGTH_SHORT).show()
+            else Toast.makeText(context, tr("That picture could not be read"), Toast.LENGTH_SHORT).show()
         }
     }
     if (naming) NameDialog(lists.keys, { naming = false }) { save(lists + (it to emptyList())); open(it) }
@@ -174,24 +175,24 @@ fun PlaylistsPage(tracks: List<Track>, favorites: Set<String>, opened: String?, 
         save(moved(names, names, name, by).associateWith { lists.getValue(it) })
     }
     fun menu(name: String): List<Pair<String, () -> Unit>> = listOfNotNull(
-        "Rename" to { renaming = name },
-        "Move up" to { shift(name, -1) },
-        "Move down" to { shift(name, 1) },
-        "Change cover" to { picture = name; pick.launch("image/*") },
-        if (name in covers) "Remove cover" to { saveCovers(covers - name) } else null,
-        "Delete" to { save(lists - name); saveCovers(covers - name); if (opened == name) open(null) }
+        tr("Rename") to { renaming = name },
+        tr("Move up") to { shift(name, -1) },
+        tr("Move down") to { shift(name, 1) },
+        tr("Change cover") to { picture = name; pick.launch("image/*") },
+        if (name in covers) tr("Remove cover") to { saveCovers(covers - name) } else null,
+        tr("Delete") to { save(lists - name); saveCovers(covers - name); if (opened == name) open(null) }
     )
     val state = rememberLazyListState()
     FastScroll(state, modifier) {
     LazyColumn(Modifier.fillMaxSize(), state) {
         if (opened == null) {
-            item { Button({ naming = true }, Modifier.padding(horizontal = 16.dp)) { Text("New playlist") } }
-            item { FolderLine("$LIKED (${favorites.size})", Icons.Filled.Favorite) { open(LIKED) } }
-            item { FolderLine(RECENT, Icons.Outlined.History) { open(RECENT) } }
+            item { Button({ naming = true }, Modifier.padding(horizontal = 16.dp)) { Text(tr("New playlist")) } }
+            item { FolderLine("${tr(LIKED)} (${favorites.size})", Icons.Filled.Favorite) { open(LIKED) } }
+            item { FolderLine(tr(RECENT), Icons.Outlined.History) { open(RECENT) } }
             items(lists.keys.toList(), key = { "p$it" }) { name ->
                 PlaylistLine(name, lists[name].orEmpty().size, covers[name]?.let { File(coverDir(context), it) }, menu(name)) { open(name) }
             }
-            item { Text("Add songs from a track's menu, or a whole folder with the button next to it.", Modifier.padding(16.dp)) }
+            item { Text(tr("Add songs from a track's menu, or a whole folder with the button next to it."), Modifier.padding(16.dp)) }
         } else {
             val songs = when (opened) {
                 LIKED -> tracks.filter { "${it.id}" in favorites }
@@ -201,19 +202,19 @@ fun PlaylistsPage(tracks: List<Track>, favorites: Set<String>, opened: String?, 
             val own = opened != LIKED && opened != RECENT
             item {
                 Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Btn(Icons.Outlined.ArrowBack, "Back") { open(null) }
-                    Button({ play(songs, 0) }, enabled = songs.isNotEmpty()) { Text("Play") }
-                    OutlinedButton({ play(songs.shuffled(), 0) }, enabled = songs.isNotEmpty()) { Text("Shuffle") }
+                    Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { open(null) }
+                    Button({ play(songs, 0) }, enabled = songs.isNotEmpty()) { Text(tr("Play")) }
+                    OutlinedButton({ play(songs.shuffled(), 0) }, enabled = songs.isNotEmpty()) { Text(tr("Shuffle")) }
                     Spacer(Modifier.weight(1f))
                     if (own) Menu(menu(opened))
                 }
-                Text(opened, Modifier.padding(16.dp))
+                Text(if (own) opened else tr(opened), Modifier.padding(16.dp))
             }
             itemsIndexed(songs) { i, t ->
                 fun change(by: Int) = save(lists + (opened to moved(lists[opened].orEmpty(), songs.map { it.id }, t.id, by)))
                 Line(t, t.title, t.artist, actions = {
-                    if (own) Menu(listOf("Move up" to { change(-1) }, "Move down" to { change(1) },
-                        "Remove" to { save(lists + (opened to (lists[opened].orEmpty() - t.id))) }))
+                    if (own) Menu(listOf(tr("Move up") to { change(-1) }, tr("Move down") to { change(1) },
+                        tr("Remove") to { save(lists + (opened to (lists[opened].orEmpty() - t.id))) }))
                 }) { play(songs, i) }
             }
         }

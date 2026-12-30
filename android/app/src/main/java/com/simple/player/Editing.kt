@@ -63,7 +63,7 @@ object TagJob {
                 val result = withContext(Dispatchers.IO) { runCatching { TagSave.save(app, t.id, t.uri, edit) } }
                 result.onSuccess { saved += t }.onFailure {
                     Diag.log("tag save failed for ${t.id}: ${it.message}")
-                    failed += "${t.title}: ${it.message}"
+                    failed += "${t.title}: ${tr(it.message.orEmpty())}"
                 }
             }
             withContext(Dispatchers.IO) { runCatching { TagSave.rescan(app, saved.map { it.uri }) } }
@@ -84,8 +84,8 @@ object TagJob {
             }
             version++
             progress = null
-            if (failed.isEmpty()) Toast.makeText(app, "Saved", Toast.LENGTH_SHORT).show()
-            else error = "${saved.size} saved, ${failed.size} not changed.\n\n" + failed.take(8).joinToString("\n")
+            if (failed.isEmpty()) Toast.makeText(app, tr("Saved"), Toast.LENGTH_SHORT).show()
+            else error = tr("%s saved, %s not changed.", saved.size, failed.size) + "\n\n" + failed.take(8).joinToString("\n")
         }
     }
 }
@@ -96,7 +96,7 @@ fun rememberWriteAccess(): (List<Uri>, () -> Unit) -> Unit {
     val context = LocalContext.current
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun finish(ok: Boolean) {
-        if (ok) pending?.invoke() else Toast.makeText(context, "Permission is needed to change the files", Toast.LENGTH_LONG).show()
+        if (ok) pending?.invoke() else Toast.makeText(context, tr("Permission is needed to change the files"), Toast.LENGTH_LONG).show()
         pending = null
     }
     val system = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { finish(it.resultCode == Activity.RESULT_OK) }
@@ -104,7 +104,7 @@ fun rememberWriteAccess(): (List<Uri>, () -> Unit) -> Unit {
     return { uris, action ->
         pending = action
         if (Build.VERSION.SDK_INT >= 30) {
-            if (uris.size > 2000) Toast.makeText(context, "Choose 2000 songs or fewer at a time", Toast.LENGTH_LONG).show()
+            if (uris.size > 2000) Toast.makeText(context, tr("Choose 2000 songs or fewer at a time"), Toast.LENGTH_LONG).show()
             else system.launch(IntentSenderRequest.Builder(MediaStore.createWriteRequest(context.contentResolver, uris).intentSender).build())
         } else if (context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == 0) finish(true)
         else legacy.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
@@ -122,11 +122,11 @@ fun SaveStatus() {
         // never while a save is running: its files look the same as leftovers
         if (TagJob.progress == null) waiting = withContext(Dispatchers.IO) { runCatching { TagSave.recover(context) }.getOrDefault(emptyList()) }
     }
-    TagJob.progress?.let { AlertDialog({}, confirmButton = {}, title = { Text("Saving $it") }, text = { Text("Keep the app open until this finishes.") }) }
-    TagJob.error?.let { AlertDialog({ TagJob.error = null }, confirmButton = { TextButton({ TagJob.error = null }) { Text("OK") } }, text = { Text(it) }) }
+    TagJob.progress?.let { AlertDialog({}, confirmButton = {}, title = { Text(tr("Saving %s", it)) }, text = { Text(tr("Keep the app open until this finishes.")) }) }
+    TagJob.error?.let { AlertDialog({ TagJob.error = null }, confirmButton = { TextButton({ TagJob.error = null }) { Text(tr("OK")) } }, text = { Text(it) }) }
     if (waiting.isNotEmpty()) AlertDialog({ waiting = emptyList() },
-        title = { Text("Restore songs") },
-        text = { Text("A tag save was interrupted. Allow access so the original files can be put back.") },
-        confirmButton = { TextButton({ val uris = waiting; waiting = emptyList(); access(uris) { retry++ } }) { Text("Restore") } },
-        dismissButton = { TextButton({ waiting = emptyList() }) { Text("Later") } })
+        title = { Text(tr("Restore songs")) },
+        text = { Text(tr("A tag save was interrupted. Allow access so the original files can be put back.")) },
+        confirmButton = { TextButton({ val uris = waiting; waiting = emptyList(); access(uris) { retry++ } }) { Text(tr("Restore")) } },
+        dismissButton = { TextButton({ waiting = emptyList() }) { Text(tr("Later")) } })
 }

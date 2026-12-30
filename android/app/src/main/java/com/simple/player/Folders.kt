@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -28,7 +29,7 @@ import androidx.media3.common.Player
 
 @Composable
 fun FolderActions(track: Track, liked: Boolean, like: () -> Unit, next: () -> Unit, queue: () -> Unit, add: () -> Unit) {
-    Btn(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite", click = like)
+    Btn(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, tr("Favorite"), click = like)
     TrackMenu(track, next, queue, add)
 }
 
@@ -74,17 +75,17 @@ fun FolderPage(
     Column(modifier) {
         if (dir != root) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(dir.substringAfter(':').trimEnd('/'), Modifier.weight(1f))
-            Btn(Icons.Outlined.ArrowBack, "Back") { open(parentOf(dir), "back button") }
+            Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { open(parentOf(dir), "back button") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            Button({ player?.shuffleModeEnabled = false; play(inside.shuffled(), 0) }, enabled = inside.isNotEmpty()) { Text("Shuffle") }
-            OutlinedButton({ queue(player?.run { if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1 } ?: 0, "Playing next") }) { Text("Play next") }
-            OutlinedButton({ queue(player?.mediaItemCount ?: 0, "Added to queue") }) { Text("Add to queue") }
-            OutlinedButton({ addAll(inside) }, enabled = inside.isNotEmpty()) { Text("Add to playlist") }
-            OutlinedButton({ Editors.tags = inside }, enabled = inside.isNotEmpty()) { Text("Edit tags") }
+            Button({ player?.shuffleModeEnabled = false; play(inside.shuffled(), 0) }, enabled = inside.isNotEmpty()) { Text(tr("Shuffle")) }
+            OutlinedButton({ queue(player?.run { if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1 } ?: 0, tr("Playing next")) }) { Text(tr("Play next")) }
+            OutlinedButton({ queue(player?.mediaItemCount ?: 0, tr("Added to queue")) }) { Text(tr("Add to queue")) }
+            OutlinedButton({ addAll(inside) }, enabled = inside.isNotEmpty()) { Text(tr("Add to playlist")) }
+            OutlinedButton({ Editors.tags = inside }, enabled = inside.isNotEmpty()) { Text(tr("Edit tags")) }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            listOf("Default", "Title", "Artist", "Newest", "Longest").forEach { FilterChip(sort == it, { setSort(it) }, { Text(it) }) }
+            listOf("Default", "Title", "Artist", "Newest", "Longest").forEach { FilterChip(sort == it, { setSort(it) }, { Text(tr(it)) }) }
         }
         // a fresh list for every folder, so each one starts at the top
         key(dir) {
@@ -94,7 +95,7 @@ fun FolderPage(
                 else initial(folders.getOrNull(i)?.first ?: songs.getOrNull(i - folders.size)?.let { if (sort == "Artist") it.artist else it.title })
             }) {
             LazyColumn(Modifier.fillMaxSize(), state) {
-                items(folders, key = { "d" + it.first }) { (name, list) -> FolderLine("$name (${list.size})", Icons.Outlined.Folder, { Btn(Icons.Outlined.PlaylistAdd, "Add folder to playlist") { addAll(list) } }) { open("$dir$name/", "open") } }
+                items(folders, key = { "d" + it.first }) { (name, list) -> FolderLine("$name (${list.size})", Icons.Outlined.Folder, { Btn(Icons.Outlined.PlaylistAdd, tr("Add folder to playlist")) { addAll(list) } }) { open("$dir$name/", "open") } }
                 itemsIndexed(songs, key = { _, t -> t.id }) { i, t -> Line(t, t.title, t.artist, t.id == current?.id, { actions(t) }) { play(songs, i) } }
             }
             }

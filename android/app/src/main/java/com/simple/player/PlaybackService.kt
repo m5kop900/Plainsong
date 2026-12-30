@@ -56,7 +56,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private fun button(action: String, name: String, icon: Int) = CommandButton.Builder()
-        .setDisplayName(name).setIconResId(icon).setSessionCommand(SessionCommand(action, Bundle.EMPTY)).build()
+        .setDisplayName(tr(name)).setIconResId(icon).setSessionCommand(SessionCommand(action, Bundle.EMPTY)).build()
 
     /** favorite, shuffle and repeat in the media notification */
     private fun buttons() {
@@ -149,6 +149,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         Diag.init(this)
+        applyLanguage(this)
         Diag.log("service created")
         audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val attributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()

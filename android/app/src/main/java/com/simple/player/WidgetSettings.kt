@@ -19,6 +19,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 private val previewSizes = listOf("Small" to (200 to 100), "Medium" to (260 to 170), "Large" to (300 to 200))
@@ -26,6 +28,7 @@ private val previewSizes = listOf("Small" to (200 to 100), "Medium" to (260 to 1
 class WidgetSettings : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyLanguage(this)
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0)))
         val p = prefs(this)
         var version by mutableIntStateOf(0)
@@ -36,6 +39,7 @@ class WidgetSettings : ComponentActivity() {
         }
         setContent {
             MaterialTheme(darkColorScheme(primary = Color(0xFFF0EDE4), onPrimary = Color.Black)) {
+                CompositionLocalProvider(LocalLayoutDirection provides if (Lang.persian) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                 Surface(Modifier.fillMaxSize()) {
                     var color by remember { mutableIntStateOf(p.getInt("wColor", 0xFF1B1D30.toInt())) }
                     var alpha by remember { mutableFloatStateOf(p.getInt("wAlpha", 85).toFloat()) }
@@ -43,7 +47,7 @@ class WidgetSettings : ComponentActivity() {
                     var hex by remember { mutableStateOf("") }
                     fun pick(value: Int) { color = value; apply { putInt("wColor", value) } }
                     Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(10.dp)) {
-                        Text("Widget", style = MaterialTheme.typography.headlineMedium)
+                        Text(tr("Widget"), style = MaterialTheme.typography.headlineMedium)
                         var size by remember { mutableIntStateOf(1) }
                         val (width, height) = previewSizes[size].second
                         Box(Modifier.fillMaxWidth().background(Color(0xFF6E6E6A)).padding(12.dp), Alignment.Center) {
@@ -55,9 +59,9 @@ class WidgetSettings : ComponentActivity() {
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            previewSizes.forEachIndexed { i, (name, _) -> FilterChip(size == i, { size = i }, { Text(name) }) }
+                            previewSizes.forEachIndexed { i, (name, _) -> FilterChip(size == i, { size = i }, { Text(tr(name)) }) }
                         }
-                        Text("Background color")
+                        Text(tr("Background color"))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             listOf(0xFF000000, 0xFF14140F, 0xFF55554F, 0xFFF5F2EA, 0xFFFFFFFF, 0xFF1B1D30).forEach {
                                 Box(Modifier.size(40.dp).background(Color(it), CircleShape)
@@ -69,16 +73,17 @@ class WidgetSettings : ComponentActivity() {
                             val digits = typed.removePrefix("#")
                             if (digits.length == 6) digits.toIntOrNull(16)?.let { pick(it or 0xFF000000.toInt()) }
                         }, singleLine = true, placeholder = { Text("#RRGGBB") })
-                        Text("Opacity ${alpha.toInt()}%")
+                        Text(tr("Opacity %s%%", alpha.toInt()))
                         Slider(alpha, { alpha = it }, valueRange = 0f..100f, onValueChangeFinished = { apply { putInt("wAlpha", alpha.toInt()) } })
-                        Toggle("Blurred cover as background", blur) { blur = it; apply { putBoolean("wBlur", it) } }
-                        Text("Show")
+                        Toggle(tr("Blurred cover as background"), blur) { blur = it; apply { putBoolean("wBlur", it) } }
+                        Text(tr("Show"))
                         widgetParts.forEach { (key, label, _) ->
                             var on by remember { mutableStateOf(p.getBoolean("w_$key", widgetDefault(key))) }
-                            Toggle(label, on) { on = it; apply { putBoolean("w_$key", it) } }
+                            Toggle(tr(label), on) { on = it; apply { putBoolean("w_$key", it) } }
                         }
-                        Button({ finish() }) { Text("Done") }
+                        Button({ finish() }) { Text(tr("Done")) }
                     }
+                }
                 }
             }
         }

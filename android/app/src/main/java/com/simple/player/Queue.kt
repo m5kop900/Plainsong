@@ -71,18 +71,18 @@ fun QueueList(player: Player, tracks: List<Track>, current: Track?, modifier: Mo
                     .clickable { player.seekTo(rows.indexOf(row), 0); player.prepare(); player.play() },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(handle.size(52.dp), Alignment.Center) { Icon(Icons.Outlined.DragHandle, "Drag to reorder") }
+                Box(handle.size(52.dp), Alignment.Center) { Icon(Icons.Outlined.DragHandle, tr("Drag to reorder")) }
                 Column(Modifier.weight(1f)) {
                     Text(track?.title ?: "?", maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (track?.id == current?.id) FontWeight.Medium else FontWeight.Normal)
                     Text(track?.artist ?: "", maxLines = 1, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Btn(Icons.Outlined.PlaylistPlay, "Play next") {
+                Btn(Icons.Outlined.PlaylistPlay, tr("Play next")) {
                     val from = rows.indexOf(row)
                     val now = player.currentMediaItemIndex
                     if (from != now) player.moveMediaItem(from, if (from < now) now else now + 1)
                 }
-                Btn(Icons.Outlined.Close, "Remove") { player.removeMediaItem(rows.indexOf(row)) }
+                Btn(Icons.Outlined.Close, tr("Remove")) { player.removeMediaItem(rows.indexOf(row)) }
             }
         }
     }

@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.*
@@ -45,6 +46,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -126,6 +128,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Diag.init(this)
+        applyLanguage(this)
         Diag.log("start ${packageManager.getPackageInfo(packageName, 0).versionName} sdk ${Build.VERSION.SDK_INT}")
         val future = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
         future.addListener({ if (!future.isCancelled) player = future.get() }, ContextCompat.getMainExecutor(this))
@@ -135,7 +138,7 @@ class MainActivity : ComponentActivity() {
             val colors = mono(dark)
             MaterialTheme(colors) {
                 Surface(Modifier.fillMaxSize(), color = colors.background) {
-                    CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Sans, fontSize = 15.sp)) {
+                    CompositionLocalProvider(LocalLayoutDirection provides if (Lang.persian) LayoutDirection.Rtl else LayoutDirection.Ltr, LocalTextStyle provides TextStyle(fontFamily = Sans, fontSize = 15.sp)) {
                         App(player, theme) { theme = it; prefs(this).edit().putString("theme", it).apply() }
                         Editors.lyrics?.let { t -> player?.let { p -> LrcEditor(t, p) { Editors.lyrics = null } } }
                         Editors.tags?.let { TagEditor(it, player) { Editors.tags = null } }
@@ -209,7 +212,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     fun enqueue(t: Track) = live?.run {
         addMediaItem(t.item())
         if (mediaItemCount == 1) prepare()
-        Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, tr("Added to queue"), Toast.LENGTH_SHORT).show()
     }
     tick.let {}
     val fade = key(tab, album) { remember { Animatable(if (anim) 0f else 1f) } }
@@ -219,7 +222,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
 
     fun play(list: List<Track>, index: Int) {
         Diag.log("tap ${list.getOrNull(index)?.id} index $index of ${list.size}, player ${live?.let { "state ${it.playbackState} connected ${it.isConnected}" } ?: "not ready"}")
-        val p = live ?: return Toast.makeText(context, "Player is still starting, tap again", Toast.LENGTH_SHORT).show()
+        val p = live ?: return Toast.makeText(context, tr("Player is still starting, tap again"), Toast.LENGTH_SHORT).show()
         p.setMediaItems(list.map { it.item() }, index, 0)
         p.prepare()
         p.play()
@@ -253,9 +256,9 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 { tick++ }, { full = false }, Modifier.weight(1f).fillMaxWidth())
         } else {
             Row(Modifier.padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Search tracks and albums") })
+                OutlinedTextField(query, { query = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text(tr("Search tracks and albums")) })
                 IconButton({ reload++; scope.launch { spin.snapTo(0f); spin.animateTo(360f, tween(700)) } }) {
-                    Icon(Icons.Outlined.Refresh, "Refresh", Modifier.rotate(spin.value))
+                    Icon(Icons.Outlined.Refresh, tr("Refresh"), Modifier.rotate(spin.value))
                 }
             }
             val shown = remember(tracks, query, tab, album, sort, root, favorites) { when {
@@ -275,43 +278,43 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 }
             }
             }
-            val title = if (query.isNotBlank()) "Search" else if (tab == 1) "Queue" else if (tab == 2) "Settings" else if (tab == 3) "Playlists" else if (album == FAVORITES) "Favorites" else if (root.isNotEmpty()) album?.dropLast(1)?.substringAfterLast('/')?.substringAfterLast(':') ?: "Home" else album ?: "Home"
+            val title = if (query.isNotBlank()) tr("Search") else if (tab == 1) tr("Queue") else if (tab == 2) tr("Settings") else if (tab == 3) tr("Playlists") else if (album == FAVORITES) tr("Favorites") else if (root.isNotEmpty()) album?.dropLast(1)?.substringAfterLast('/')?.substringAfterLast(':') ?: tr("Home") else album ?: tr("Home")
             Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), fontFamily = Serif, fontSize = 38.sp, lineHeight = 42.sp)
-                if (album != null && tab == 0 && query.isBlank()) Btn(Icons.Outlined.ArrowBack, "Back") { up() }
+                if (album != null && tab == 0 && query.isBlank()) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { up() }
             }
             if (folder.isEmpty() && tab == 0 && album == null && query.isBlank()) {
                 Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                     listOf("Albums", "Folders").forEach { name ->
-                        FilterChip(view == name, { view = name; prefs(context).edit().putString("view", name).apply() }, { Text(name) })
+                        FilterChip(view == name, { view = name; prefs(context).edit().putString("view", name).apply() }, { Text(tr(name)) })
                     }
                 }
             }
             if ((album != null && tab == 0) || query.isNotBlank()) {
                 val bulk = if (query.isBlank() && root.isNotEmpty() && album != FAVORITES) tracks.filter { it.path.startsWith(album ?: root) } else shown
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-                    Button({ player?.shuffleModeEnabled = false; play(bulk.shuffled(), 0) }, enabled = bulk.isNotEmpty()) { Text("Shuffle") }
+                    Button({ player?.shuffleModeEnabled = false; play(bulk.shuffled(), 0) }, enabled = bulk.isNotEmpty()) { Text(tr("Shuffle")) }
                     OutlinedButton({
                         player?.run { addMediaItems(if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1, bulk.map { it.item() }); prepare() }
-                        Toast.makeText(context, "Playing next", Toast.LENGTH_SHORT).show()
-                    }, enabled = bulk.isNotEmpty()) { Text("Play next") }
+                        Toast.makeText(context, tr("Playing next"), Toast.LENGTH_SHORT).show()
+                    }, enabled = bulk.isNotEmpty()) { Text(tr("Play next")) }
                     OutlinedButton({
                         player?.run { addMediaItems(bulk.map { it.item() }); prepare() }
-                        Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show()
-                    }, enabled = bulk.isNotEmpty()) { Text("Add to queue") }
-                    if (query.isBlank()) OutlinedButton({ Editors.tags = bulk }, enabled = bulk.isNotEmpty()) { Text("Edit tags") }
+                        Toast.makeText(context, tr("Added to queue"), Toast.LENGTH_SHORT).show()
+                    }, enabled = bulk.isNotEmpty()) { Text(tr("Add to queue")) }
+                    if (query.isBlank()) OutlinedButton({ Editors.tags = bulk }, enabled = bulk.isNotEmpty()) { Text(tr("Edit tags")) }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                     listOf("Default", "Title", "Artist", "Newest", "Longest").forEach { name ->
-                        FilterChip(sort == name, { sort = name; prefs(context).edit().putString("sort", name).apply() }, { Text(name) })
+                        FilterChip(sort == name, { sort = name; prefs(context).edit().putString("sort", name).apply() }, { Text(tr(name)) })
                     }
                 }
             }
             if (root.isEmpty() && tab == 0 && album == null && query.isBlank() && granted) {
-                Button({ player?.shuffleModeEnabled = false; play(tracks.shuffled(), 0) }, Modifier.padding(horizontal = 16.dp), enabled = tracks.isNotEmpty()) { Text("Shuffle all") }
+                Button({ player?.shuffleModeEnabled = false; play(tracks.shuffled(), 0) }, Modifier.padding(horizontal = 16.dp), enabled = tracks.isNotEmpty()) { Text(tr("Shuffle all")) }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                     listOf("Default", "Title", "Artist", "Newest", "Longest").forEach { name ->
-                        FilterChip(homeSort == name, { homeSort = name; prefs(context).edit().putString("homeSort", name).apply() }, { Text(name) })
+                        FilterChip(homeSort == name, { homeSort = name; prefs(context).edit().putString("homeSort", name).apply() }, { Text(tr(name)) })
                     }
                 }
             }
@@ -343,20 +346,20 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 else shown.getOrNull(i)?.let { initial(if (order == "Artist") it.artist else if (order == "Title") it.title else it.album) }
             }) {
             LazyColumn(Modifier.fillMaxSize(), listState) {
-                if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text("Allow access to music") } }
+                if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text(tr("Allow access to music")) } }
                 else if (tab == 2 && query.isBlank()) item { Settings(player, tracks.size, theme, onTheme, anim, { anim = it }, { reload++ }) }
                 else if (root.isEmpty() && tab == 0 && album == null && query.isBlank()) {
                     if (favorites.isNotEmpty()) item {
                         Row(Modifier.fillMaxWidth().clickable { album = FAVORITES }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Favorite, null)
-                            Text("Favorites", Modifier.padding(start = 16.dp))
+                            Text(tr("Favorites"), Modifier.padding(start = 16.dp))
                         }
                     }
-                    itemsIndexed(albums) { _, (name, list) -> Line(list[0], name, "${list.size} tracks") { album = name } }
+                    itemsIndexed(albums) { _, (name, list) -> Line(list[0], name, tr("%s tracks", list.size)) { album = name } }
                 } else {
                     if (root.isNotEmpty() && tab == 0 && query.isBlank() && album != FAVORITES) {
                         val at = album ?: root
-                        if (album == null && favorites.isNotEmpty()) item { FolderLine("Favorites", Icons.Filled.Favorite) { album = FAVORITES } }
+                        if (album == null && favorites.isNotEmpty()) item { FolderLine(tr("Favorites"), Icons.Filled.Favorite) { album = FAVORITES } }
                         val folders = tracks.filter { it.path.startsWith(at) && '/' in it.path.removePrefix(at) }
                             .groupBy { it.path.removePrefix(at).substringBefore('/') }.toList().let { all ->
                                 when (sort) {
@@ -369,7 +372,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                     }
                     itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
                     Line(t, t.title, t.artist, t.id == current?.id, {
-                        Btn(if ("${t.id}" in favorites) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite") { favorite(t.id) }
+                        Btn(if ("${t.id}" in favorites) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, tr("Favorite")) { favorite(t.id) }
                         TrackMenu(t, { playNext(t) }, { enqueue(t) }, { picking = listOf(t) })
                     }) { play(shown, i) }
                 }
@@ -385,9 +388,9 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                         Text(current.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                         Text(current.artist, maxLines = 1, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Btn(Icons.Outlined.SkipPrevious, "Previous") { player.seekToPrevious() }
-                    Btn(if (player.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play or pause") { if (player.isPlaying) player.pause() else player.play() }
-                    Btn(Icons.Outlined.SkipNext, "Next") { player.seekToNext() }
+                    Btn(Icons.Outlined.SkipPrevious, tr("Previous")) { player.seekToPrevious() }
+                    Btn(if (player.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, tr("Play or pause")) { if (player.isPlaying) player.pause() else player.play() }
+                    Btn(Icons.Outlined.SkipNext, tr("Next")) { player.seekToNext() }
                 }
             }
         }
@@ -396,7 +399,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceAround) {
             listOf(0 to Icons.Outlined.Home, 3 to Icons.Outlined.LibraryMusic, 1 to Icons.Outlined.QueueMusic, 2 to Icons.Outlined.Tune).forEach { (i, icon) ->
-                Btn(icon, listOf("Home", "Queue", "Settings", "Playlists")[i], tab == i) { tab = i; album = null; opened = null; full = false; query = "" }
+                Btn(icon, listOf(tr("Home"), tr("Queue"), tr("Settings"), tr("Playlists"))[i], tab == i) { tab = i; album = null; opened = null; full = false; query = "" }
             }
         }
         }

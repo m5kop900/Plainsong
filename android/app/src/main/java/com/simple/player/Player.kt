@@ -12,6 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -41,11 +43,11 @@ fun PlayerScreen(
 
     Column(modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(close) { Icon(Icons.Outlined.KeyboardArrowDown, "Close") }
+            IconButton(close) { Icon(Icons.Outlined.KeyboardArrowDown, tr("Close")) }
             Text(track.album, Modifier.weight(1f), fontSize = 13.sp, color = colors.onSurfaceVariant,
                 textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton({ Editors.tags = listOf(track) }) { Icon(Icons.Outlined.Edit, "Edit info") }
-            IconButton(addToPlaylist) { Icon(Icons.Outlined.PlaylistAdd, "Add to playlist") }
+            IconButton({ Editors.tags = listOf(track) }) { Icon(Icons.Outlined.Edit, tr("Edit info")) }
+            IconButton(addToPlaylist) { Icon(Icons.Outlined.PlaylistAdd, tr("Add to playlist")) }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
             if (lyrics) LyricsView(track, position, Modifier.fillMaxSize()) { player.seekTo(it) }
@@ -56,8 +58,10 @@ fun PlayerScreen(
                 Text(track.title, fontFamily = Title, fontSize = 28.sp, lineHeight = 32.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(track.artist, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(like) { Icon(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite") }
+            IconButton(like) { Icon(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, tr("Favorite")) }
         }
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Column {
         Slider(
             value = at,
             onValueChange = { dragged = it },
@@ -76,13 +80,13 @@ fun PlayerScreen(
             Text(clock(length.coerceAtLeast(0)), fontSize = 12.sp, color = colors.onSurfaceVariant)
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Control(Icons.Outlined.Shuffle, "Shuffle", shuffle) { player.shuffleModeEnabled = !shuffle }
-            Control(Icons.Outlined.SkipPrevious, "Previous", size = 36) { player.seekToPrevious() }
+            Control(Icons.Outlined.Shuffle, tr("Shuffle"), shuffle) { player.shuffleModeEnabled = !shuffle }
+            Control(Icons.Outlined.SkipPrevious, tr("Previous"), size = 36) { player.seekToPrevious() }
             FilledIconButton({ if (playing) player.pause() else { player.prepare(); player.play() } }, Modifier.size(72.dp)) {
-                Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, "Play or pause", Modifier.size(36.dp))
+                Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, tr("Play or pause"), Modifier.size(36.dp))
             }
-            Control(Icons.Outlined.SkipNext, "Next", size = 36) { player.seekToNext() }
-            Control(if (repeat == Player.REPEAT_MODE_ONE) Icons.Outlined.RepeatOne else Icons.Outlined.Repeat, "Repeat", repeat != Player.REPEAT_MODE_OFF) {
+            Control(Icons.Outlined.SkipNext, tr("Next"), size = 36) { player.seekToNext() }
+            Control(if (repeat == Player.REPEAT_MODE_ONE) Icons.Outlined.RepeatOne else Icons.Outlined.Repeat, tr("Repeat"), repeat != Player.REPEAT_MODE_OFF) {
                 player.repeatMode = when (repeat) {
                     Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
                     Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
@@ -90,7 +94,9 @@ fun PlayerScreen(
                 }
             }
         }
-        FilterChip(lyrics, toggleLyrics, { Text("Lyrics") }, Modifier.padding(bottom = 16.dp),
+        }
+        }
+        FilterChip(lyrics, toggleLyrics, { Text(tr("Lyrics")) }, Modifier.padding(bottom = 16.dp),
             leadingIcon = { Icon(Icons.Outlined.Lyrics, null, Modifier.size(18.dp)) }, shape = CircleShape)
     }
 }

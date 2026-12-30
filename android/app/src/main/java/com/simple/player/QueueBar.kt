@@ -53,15 +53,19 @@ fun QueueBar(player: Player, tracks: List<Track>) {
         load(next)
     }
 
-    if (deleting) AlertDialog({ deleting = false }, title = { Text("Delete $active?") },
-        confirmButton = { TextButton({ deleting = false; delete() }) { Text("Delete") } },
-        dismissButton = { TextButton({ deleting = false }) { Text("Cancel") } })
+    if (deleting) AlertDialog({ deleting = false }, title = { Text(tr("Delete %s?", queueLabel(active))) },
+        confirmButton = { TextButton({ deleting = false; delete() }) { Text(tr("Delete")) } },
+        dismissButton = { TextButton({ deleting = false }) { Text(tr("Cancel")) } })
 
     Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-            names.forEach { name -> FilterChip(name == active, { open(name) }, { Text(name) }) }
+            names.forEach { name -> FilterChip(name == active, { open(name) }, { Text(queueLabel(name)) }) }
         }
-        Btn(Icons.Outlined.Add, "New queue", true) { open(freeQueueName(names)) }
-        Btn(Icons.Outlined.Delete, "Delete queue", names.size > 1) { if (names.size > 1 && tracks.isNotEmpty()) deleting = true }
+        Btn(Icons.Outlined.Add, tr("New queue"), true) { open(freeQueueName(names)) }
+        Btn(Icons.Outlined.Delete, tr("Delete queue"), names.size > 1) { if (names.size > 1 && tracks.isNotEmpty()) deleting = true }
     }
 }
+
+
+/** automatic names are shown in the chosen language */
+private fun queueLabel(name: String) = Regex("Queue (\\d+)").matchEntire(name)?.let { tr("Queue %s", it.groupValues[1]) } ?: name

@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -61,7 +61,7 @@ fun TagEditor(tracks: List<Track>, player: Player?, close: () -> Unit) {
                         else if (values[name] != field(t, name)) mixed += name
                     }
                     first = false
-                }.onFailure { problem = if (one) it.message else "Some of these files cannot be edited and will be left as they are." }
+                }.onFailure { problem = if (one) tr(it.message.orEmpty()) else tr("Some of these files cannot be edited and will be left as they are.") }
             }
             mixed.forEach { values[it] = "" }
             Loaded(values, mixed, picture, problem)
@@ -74,7 +74,7 @@ fun TagEditor(tracks: List<Track>, player: Player?, close: () -> Unit) {
         if (uri != null) scope.launch {
             withContext(Dispatchers.IO) { runCatching { TagSave.cover(context, uri) } }
                 .onSuccess { cover = it; removeCover = false }
-                .onFailure { Toast.makeText(context, it.message ?: "That picture could not be read", Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(context, tr(it.message ?: "That picture could not be read"), Toast.LENGTH_LONG).show() }
         }
     }
     val access = rememberWriteAccess()
@@ -90,11 +90,11 @@ fun TagEditor(tracks: List<Track>, player: Player?, close: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
     Column(Modifier.safeDrawingPadding().imePadding()) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Btn(Icons.Outlined.ArrowBack, "Back", true, close)
-            Text(if (one) "Edit info" else "Edit ${tracks.size} songs", Modifier.weight(1f).padding(start = 8.dp), fontSize = 22.sp)
+            Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back"), true, close)
+            Text(if (one) tr("Edit info") else tr("Edit %s songs", tracks.size), Modifier.weight(1f).padding(start = 8.dp), fontSize = 22.sp)
             Button({
                 access(tracks.map { it.uri }) { TagJob.start(context, player, tracks, edit); close() }
-            }, enabled = data != null && !edit.isEmpty && !(one && data.problem != null)) { Text("Save") }
+            }, enabled = data != null && !edit.isEmpty && !(one && data.problem != null)) { Text(tr("Save")) }
         }
         if (data == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         else Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(8.dp)) {
@@ -105,18 +105,18 @@ fun TagEditor(tracks: List<Track>, player: Player?, close: () -> Unit) {
                     shown?.let { runCatching { decodeSampled(it.data, 256)?.asImageBitmap() }.getOrNull() }
                 }
                 Box(Modifier.size(96.dp).background(MaterialTheme.colorScheme.surfaceVariant), Alignment.Center) {
-                    if (image != null) Image(image, "Cover", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else Text(if (removeCover) "No cover" else if (one) "No cover" else "Keep", fontSize = 12.sp)
+                    if (image != null) Image(image, tr("Cover"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Text(tr(if (removeCover) "No cover" else if (one) "No cover" else "Keep"), fontSize = 12.sp)
                 }
                 Column(Modifier.padding(start = 12.dp)) {
-                    OutlinedButton({ pick.launch("image/*") }) { Text("Choose cover") }
-                    TextButton({ cover = null; removeCover = true }) { Text("Remove cover") }
+                    OutlinedButton({ pick.launch("image/*") }) { Text(tr("Choose cover")) }
+                    TextButton({ cover = null; removeCover = true }) { Text(tr("Remove cover")) }
                 }
             }
             names.forEach { name ->
                 OutlinedTextField(typed[name] ?: data.values[name].orEmpty(), { typed[name] = it }, Modifier.fillMaxWidth(),
-                    label = { Text(name) }, singleLine = name != "Lyrics", maxLines = if (name == "Lyrics") 8 else 1,
-                    placeholder = { if (name in data.mixed) Text("Several values, kept unless you type") })
+                    label = { Text(tr(name)) }, singleLine = name != "Lyrics", maxLines = if (name == "Lyrics") 8 else 1,
+                    placeholder = { if (name in data.mixed) Text(tr("Several values, kept unless you type")) })
             }
             if (one) Text(tracks[0].path.substringAfter(':'), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

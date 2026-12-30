@@ -32,9 +32,9 @@ fun LyricsView(track: Track, position: Long, modifier: Modifier, seek: (Long) ->
     val list = lines ?: return Box(modifier)
     if (list.isEmpty()) {
         Column(modifier.padding(16.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-            Text("No lyrics in the file and no .lrc beside it. For .lrc files, choose your music folder in Settings.",
+            Text(tr("No lyrics in the file and no .lrc beside it. For .lrc files, choose your music folder in Settings."),
                 textAlign = TextAlign.Center)
-            OutlinedButton({ Editors.lyrics = track }, Modifier.padding(top = 16.dp)) { Text("Make lyrics") }
+            OutlinedButton({ Editors.lyrics = track }, Modifier.padding(top = 16.dp)) { Text(tr("Make lyrics")) }
         }
         return
     }
@@ -49,6 +49,6 @@ fun LyricsView(track: Track, position: Long, modifier: Modifier, seek: (Long) ->
                 color = if (time < 0 || i == now) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    TextButton({ Editors.lyrics = track }, Modifier.align(Alignment.CenterHorizontally)) { Text("Edit lyrics") }
+    TextButton({ Editors.lyrics = track }, Modifier.align(Alignment.CenterHorizontally)) { Text(tr("Edit lyrics")) }
     }
 }
