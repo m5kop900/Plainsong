@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.*
@@ -86,7 +87,9 @@ fun PlaylistsPage(tracks: List<Track>, favorites: Set<String>, opened: String?, 
     fun save(new: Map<String, List<Long>>) { lists = new; store(context, new) }
     var naming by remember { mutableStateOf(false) }
     if (naming) NameDialog(lists.keys, { naming = false }) { save(lists + (it to emptyList())); open(it) }
-    LazyColumn(modifier) {
+    val state = rememberLazyListState()
+    FastScroll(state, modifier) {
+    LazyColumn(Modifier.fillMaxSize(), state) {
         if (opened == null) {
             item { Button({ naming = true }, Modifier.padding(horizontal = 16.dp)) { Text("New playlist") } }
             item { FolderLine("$LIKED (${favorites.size})", Icons.Filled.Favorite) { open(LIKED) } }
@@ -109,5 +112,6 @@ fun PlaylistsPage(tracks: List<Track>, favorites: Set<String>, opened: String?, 
                 }) { play(songs, i) }
             }
         }
+    }
     }
 }

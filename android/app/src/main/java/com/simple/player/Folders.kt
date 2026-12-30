@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -87,9 +88,15 @@ fun FolderPage(
         }
         // a fresh list for every folder, so each one starts at the top
         key(dir) {
-            LazyColumn(Modifier.weight(1f)) {
+            val state = rememberLazyListState()
+            FastScroll(state, Modifier.weight(1f), { i ->
+                if (sort == "Newest" || sort == "Longest") null
+                else initial(folders.getOrNull(i)?.first ?: songs.getOrNull(i - folders.size)?.let { if (sort == "Artist") it.artist else it.title })
+            }) {
+            LazyColumn(Modifier.fillMaxSize(), state) {
                 items(folders, key = { "d" + it.first }) { (name, list) -> FolderLine("$name (${list.size})", Icons.Outlined.Folder, { Btn(Icons.Outlined.PlaylistAdd, "Add folder to playlist") { addAll(list) } }) { open("$dir$name/", "open") } }
                 itemsIndexed(songs, key = { _, t -> t.id }) { i, t -> Line(t, t.title, t.artist, t.id == current?.id, { actions(t) }) { play(songs, i) } }
+            }
             }
         }
     }

@@ -31,6 +31,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.filled.Favorite
@@ -329,7 +330,16 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 { t -> FolderActions(t, "${t.id}" in favorites, { favorite(t.id) }, { playNext(t) }, { enqueue(t) }, { picking = listOf(t) }) },
                 current, { picking = it }, Modifier.weight(1f))
             else if (tab == 3 && query.isBlank()) PlaylistsPage(tracks, favorites, opened, { opened = it }, { list, i -> play(list, i) }, Modifier.weight(1f).alpha(fade.value))
-            else LazyColumn(Modifier.weight(1f).alpha(fade.value)) {
+            else {
+            val listState = rememberLazyListState()
+            val home = root.isEmpty() && tab == 0 && album == null && query.isBlank()
+            FastScroll(listState, Modifier.weight(1f).alpha(fade.value), { i ->
+                val order = if (home) homeSort else sort
+                if (order == "Newest" || order == "Longest" || tab == 2) null
+                else if (home) albums.getOrNull(i - if (favorites.isNotEmpty()) 1 else 0)?.let { initial(if (order == "Artist") it.second[0].artist else it.first) }
+                else shown.getOrNull(i)?.let { initial(if (order == "Artist") it.artist else if (order == "Title") it.title else it.album) }
+            }) {
+            LazyColumn(Modifier.fillMaxSize(), listState) {
                 if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text("Allow access to music") } }
                 else if (tab == 2 && query.isBlank()) item { Settings(player, tracks.size, theme, onTheme, anim, { anim = it }, { reload++ }) }
                 else if (root.isEmpty() && tab == 0 && album == null && query.isBlank()) {
@@ -361,6 +371,8 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                     }) { play(shown, i) }
                 }
                 }
+            }
+            }
             }
             if (current != null && player != null) {
                 HorizontalDivider()
