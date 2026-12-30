@@ -44,6 +44,7 @@ fun PlayerScreen(
             IconButton(close) { Icon(Icons.Outlined.KeyboardArrowDown, "Close") }
             Text(track.album, Modifier.weight(1f), fontSize = 13.sp, color = colors.onSurfaceVariant,
                 textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton({ Editors.tags = listOf(track) }) { Icon(Icons.Outlined.Edit, "Edit info") }
             IconButton(addToPlaylist) { Icon(Icons.Outlined.PlaylistAdd, "Add to playlist") }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {

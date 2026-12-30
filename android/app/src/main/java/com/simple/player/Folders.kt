@@ -28,7 +28,7 @@ import androidx.media3.common.Player
 @Composable
 fun FolderActions(track: Track, liked: Boolean, like: () -> Unit, next: () -> Unit, queue: () -> Unit, add: () -> Unit) {
     Btn(if (liked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite", click = like)
-    TrackMenu(next, queue, add)
+    TrackMenu(track, next, queue, add)
 }
 
 /** where the user is; kept outside the composition so that nothing redrawing the screen can reset it */
@@ -80,6 +80,7 @@ fun FolderPage(
             OutlinedButton({ queue(player?.run { if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1 } ?: 0, "Playing next") }) { Text("Play next") }
             OutlinedButton({ queue(player?.mediaItemCount ?: 0, "Added to queue") }) { Text("Add to queue") }
             OutlinedButton({ addAll(inside) }, enabled = inside.isNotEmpty()) { Text("Add to playlist") }
+            OutlinedButton({ Editors.tags = inside }, enabled = inside.isNotEmpty()) { Text("Edit tags") }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             listOf("Default", "Title", "Artist", "Newest", "Longest").forEach { FilterChip(sort == it, { setSort(it) }, { Text(it) }) }

@@ -61,6 +61,7 @@ import kotlinx.coroutines.withContext
 fun prefs(c: Context) = c.getSharedPreferences("s", Context.MODE_PRIVATE)
 
 private val covers = android.util.LruCache<Long, ImageBitmap>(80)
+fun forgetCover(id: Long) { covers.remove(id) }
 private const val FAVORITES = "\u0000favorites"
 
 data class Track(val id: Long, val title: String, val artist: String, val album: String, val uri: Uri, val path: String = "", val duration: Long = 0, val added: Long = 0)
@@ -108,7 +109,11 @@ class MainActivity : ComponentActivity() {
             val colors = mono(dark)
             MaterialTheme(colors) {
                 Surface(Modifier.fillMaxSize(), color = colors.background) {
-                    CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Sans, fontSize = 15.sp)) { App(player, theme) { theme = it; prefs(this).edit().putString("theme", it).apply() } }
+                    CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Sans, fontSize = 15.sp)) {
+                        App(player, theme) { theme = it; prefs(this).edit().putString("theme", it).apply() }
+                        Editors.tags?.let { TagEditor(it, player) { Editors.tags = null } }
+                        SaveStatus()
+                    }
                 }
             }
         }
@@ -131,7 +136,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     var reload by remember { mutableIntStateOf(0) }
     var tracks by remember { mutableStateOf(emptyList<Track>()) }
-    LaunchedEffect(granted, reload) { if (granted) tracks = withContext(Dispatchers.IO) { loadTracks(context) } }
+    LaunchedEffect(granted, reload, TagJob.version) { if (granted) tracks = withContext(Dispatchers.IO) { loadTracks(context) } }
 
     var tab by remember { mutableIntStateOf(0) }
     var album by remember { mutableStateOf<String?>(null) }
@@ -258,6 +263,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                         player?.run { addMediaItems(bulk.map { it.item() }); prepare() }
                         Toast.makeText(context, "Added to queue", Toast.LENGTH_SHORT).show()
                     }, enabled = bulk.isNotEmpty()) { Text("Add to queue") }
+                    if (query.isBlank()) OutlinedButton({ Editors.tags = bulk }, enabled = bulk.isNotEmpty()) { Text("Edit tags") }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
                     listOf("Default", "Title", "Artist", "Newest", "Longest").forEach { name ->
@@ -316,7 +322,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                     itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
                     Line(t, t.title, t.artist, t.id == current?.id, {
                         Btn(if ("${t.id}" in favorites) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite") { favorite(t.id) }
-                        TrackMenu({ playNext(t) }, { enqueue(t) }, { picking = listOf(t) })
+                        TrackMenu(t, { playNext(t) }, { enqueue(t) }, { picking = listOf(t) })
                     }) { play(shown, i) }
                 }
                 }
@@ -357,12 +363,12 @@ fun Cover(track: Track, modifier: Modifier, size: Int = 256) {
     val context = LocalContext.current
     // only list thumbnails are cached; the big cover of the player is loaded when shown
     val small = covers.get(track.id)
-    val image by produceState(small, track.id, size) {
+    val image by produceState(small, track.id, size, TagJob.version) {
         value = covers.get(track.id)
         if (value != null && size <= 256) return@produceState
         val loaded = withContext(Dispatchers.IO) {
             runCatching {
-                if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(track.uri, Size(size, size), null).asImageBitmap()
+                if (Build.VERSION.SDK_INT >= 29 && track.id !in TagJob.edited) context.contentResolver.loadThumbnail(track.uri, Size(size, size), null).asImageBitmap()
                 else embeddedCover(context, track.uri, size)
             }.getOrNull()
         }
@@ -410,14 +416,18 @@ fun embeddedCover(context: Context, uri: Uri, size: Int = 256): ImageBitmap? {
     try {
         reader.setDataSource(context, uri)
         val bytes = reader.embeddedPicture ?: return null
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        options.inSampleSize = maxOf(1, maxOf(options.outWidth, options.outHeight) / size)
-        options.inJustDecodeBounds = false
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+        return decodeSampled(bytes, size)?.asImageBitmap()
     } finally {
         reader.release()
     }
+}
+
+fun decodeSampled(bytes: ByteArray, size: Int): android.graphics.Bitmap? {
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    options.inSampleSize = maxOf(1, maxOf(options.outWidth, options.outHeight) / size)
+    options.inJustDecodeBounds = false
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }
 
 @Composable

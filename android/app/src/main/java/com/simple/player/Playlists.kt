@@ -22,12 +22,12 @@ private fun load(c: Context) = decodePlaylists(prefs(c).getString("playlists", "
 private fun store(c: Context, lists: Map<String, List<Long>>) = prefs(c).edit().putString("playlists", encodePlaylists(lists)).apply()
 
 @Composable
-fun TrackMenu(next: () -> Unit, queue: () -> Unit, add: () -> Unit) {
+fun TrackMenu(track: Track, next: () -> Unit, queue: () -> Unit, add: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         Btn(Icons.Outlined.MoreVert, "More") { open = true }
         DropdownMenu(open, { open = false }) {
-            listOf("Play next" to next, "Add to queue" to queue, "Add to playlist" to add).forEach { (name, run) ->
+            listOf("Play next" to next, "Add to queue" to queue, "Add to playlist" to add, "Edit info" to { Editors.tags = listOf(track) }).forEach { (name, run) ->
                 DropdownMenuItem({ Text(name) }, { open = false; run() })
             }
         }
