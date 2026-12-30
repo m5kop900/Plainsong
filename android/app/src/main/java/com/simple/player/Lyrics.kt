@@ -22,16 +22,17 @@ import kotlinx.coroutines.withContext
 @Composable
 fun LyricsView(track: Track, position: Long, modifier: Modifier, seek: (Long) -> Unit) {
     val context = LocalContext.current
-    val lines by produceState<List<LrcLine>?>(null, track.id, Editors.lyricsVersion) {
+    val lines by produceState<List<LrcLine>?>(null, track.id, Editors.lyricsVersion, TagJob.version) {
         value = null
         value = withContext(Dispatchers.IO) {
-            parseLrc(LrcFiles.read(context, track.path).orEmpty()).lines
+            // a .lrc beside the song wins over lyrics stored inside the file
+            parseLrc(LrcFiles.read(context, track.path) ?: runCatching { tagsOf(context, track).lyrics }.getOrDefault("")).lines
         }
     }
     val list = lines ?: return Box(modifier)
     if (list.isEmpty()) {
         Column(modifier.padding(16.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-            Text("No lyrics found. Choose your music folder in Settings and put a .lrc file with the same name next to the song.",
+            Text("No lyrics in the file and no .lrc beside it. For .lrc files, choose your music folder in Settings.",
                 textAlign = TextAlign.Center)
             OutlinedButton({ Editors.lyrics = track }, Modifier.padding(top = 16.dp)) { Text("Make lyrics") }
         }
