@@ -324,7 +324,10 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                             else -> all
                         }
                     } }
-            if (tab == 1 && query.isBlank() && player != null) QueueList(player, tracks, current, Modifier.weight(1f).alpha(fade.value))
+            if (tab == 1 && query.isBlank() && player != null) Column(Modifier.weight(1f).alpha(fade.value)) {
+                QueueBar(player, tracks)
+                QueueList(player, tracks, current, Modifier.weight(1f))
+            }
             else if (tab == 0 && root.isNotEmpty() && query.isBlank() && granted) FolderPage(tracks, root, full, sort,
                 { sort = it; prefs(context).edit().putString("sort", it).apply() }, player, { list, i -> play(list, i) },
                 { t -> FolderActions(t, "${t.id}" in favorites, { favorite(t.id) }, { playNext(t) }, { enqueue(t) }, { picking = listOf(t) }) },
