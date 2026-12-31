@@ -1,6 +1,9 @@
 package com.simple.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
@@ -27,13 +30,18 @@ import androidx.media3.common.Timeline
 @Composable
 fun QueueList(player: Player, tracks: List<Track>, current: Track?, modifier: Modifier) {
     var version by remember { mutableIntStateOf(0) }
+    // by position, so that a song queued twice is marked only once
+    var playing by remember(player) { mutableIntStateOf(player.currentMediaItemIndex) }
     DisposableEffect(player) {
-        val listener = object : Player.Listener { override fun onTimelineChanged(timeline: Timeline, reason: Int) { version++ } }
+        val listener = object : Player.Listener {
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) { version++ }
+            override fun onEvents(player: Player, events: Player.Events) { playing = player.currentMediaItemIndex }
+        }
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
     val ids = remember(player, version) { (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId } }
-    val rows = remember(ids) { ids.mapIndexed { i, id -> i to id }.toMutableStateList() }
+    val rows = remember(version) { ids.mapIndexed { i, id -> i to id }.toMutableStateList() }
     val byId = remember(tracks) { tracks.associateBy { it.id.toString() } }
     val height = with(LocalDensity.current) { 60.dp.toPx() }
     var dragged by remember { mutableStateOf<Int?>(null) }
@@ -68,13 +76,15 @@ fun QueueList(player: Player, tracks: List<Track>, current: Track?, modifier: Mo
                 Modifier.fillMaxWidth().height(60.dp).zIndex(if (held) 1f else 0f)
                     .graphicsLayer { translationY = if (held) offset else 0f }
                     .background(if (held) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background)
+                    .then(if (row.first == playing) Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)) else Modifier)
                     .clickable { player.seekTo(rows.indexOf(row), 0); player.prepare(); player.play() },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(handle.size(52.dp), Alignment.Center) { Icon(Icons.Outlined.DragHandle, tr("Drag to reorder")) }
+                Box(handle.size(if (row.first == playing) 46.dp else 52.dp), Alignment.Center) { Icon(Icons.Outlined.DragHandle, tr("Drag to reorder")) }
                 Column(Modifier.weight(1f)) {
                     Text(track?.title ?: "?", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        fontWeight = if (track?.id == current?.id) FontWeight.Medium else FontWeight.Normal)
+                        fontWeight = if (row.first == playing) FontWeight.SemiBold else FontWeight.Normal)
                     Text(track?.artist ?: "", maxLines = 1, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Btn(Icons.Outlined.PlaylistPlay, tr("Play next")) {
