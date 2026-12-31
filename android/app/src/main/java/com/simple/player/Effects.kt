@@ -39,15 +39,14 @@ class Effects(private val context: Context, private val session: Int) {
             e.setEnabled(true)
         }.onFailure { Diag.log("equalizer failed: ${it.message}") }
 
-        val p2 = prefs(context)
         runCatching {
             val b = bass ?: BassBoost(0, session).also { bass = it }
-            b.setStrength(p2.getInt("eqBass", 0).toShort())
-            b.setEnabled(p2.getInt("eqBass", 0) > 0)
+            b.setStrength(p.getInt("eqBass", 0).toShort())
+            b.setEnabled(p.getInt("eqBass", 0) > 0)
         }.onFailure { Diag.log("bass boost failed: ${it.message}") }
         runCatching {
             val l = loudness ?: LoudnessEnhancer(session).also { loudness = it }
-            val gain = maxOf(p2.getInt("eqPreamp", 0), 0)
+            val gain = maxOf(p.getInt("eqPreamp", 0), 0)
             l.setTargetGain(gain)
             l.setEnabled(gain > 0)
         }.onFailure { Diag.log("preamp failed: ${it.message}") }
