@@ -106,7 +106,10 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     fun play(list: List<Track>, index: Int) {
         Diag.log("tap ${list.getOrNull(index)?.id} index $index of ${list.size}, player ${live?.let { "state ${it.playbackState} connected ${it.isConnected}" } ?: "not ready"}")
         val p = live ?: return Toast.makeText(context, tr("Player is still starting, tap again"), Toast.LENGTH_SHORT).show()
-        p.setMediaItems(list.map { it.item() }, index, 0)
+        // with shuffle on, a new queue starts at the chosen song and the rest is mixed
+        val mix = p.shuffleModeEnabled && index in list.indices
+        val order = if (mix) listOf(list[index]) + list.filterIndexed { i, _ -> i != index }.shuffled() else list
+        p.setMediaItems(order.map { it.item() }, if (mix) 0 else index, 0)
         p.prepare()
         p.play()
     }

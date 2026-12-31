@@ -17,6 +17,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.CommandButton
@@ -98,6 +99,17 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /** the playing song goes first without a break, everything else follows in a new random order */
+    private fun reshuffle() {
+        val count = player.mediaItemCount
+        if (count < 2) return
+        val now = player.currentMediaItemIndex
+        val rest = (0 until count).filter { it != now }.map { player.getMediaItemAt(it) }.shuffled()
+        player.removeMediaItems(now + 1, count)
+        player.removeMediaItems(0, now)
+        player.addMediaItems(rest)
+    }
+
     private fun saveModes() {
         prefs(this).edit().putInt("repeat", player.repeatMode).putBoolean("shuffle", player.shuffleModeEnabled).apply()
     }
@@ -161,6 +173,8 @@ class PlaybackService : MediaSessionService() {
         effects = Effects(this, id).also { it.describe(); it.apply() }
         player.setPlaybackSpeed(prefs(this).getFloat("speed", 1f))
         player.repeatMode = prefs(this).getInt("repeat", Player.REPEAT_MODE_OFF)
+        // shuffle rearranges the queue itself, so playback always follows the order on screen
+        player.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0))
         player.shuffleModeEnabled = prefs(this).getBoolean("shuffle", false)
         restore()
         player.addListener(object : Player.Listener {
@@ -170,7 +184,11 @@ class PlaybackService : MediaSessionService() {
                 save()
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { save(); buttons() }
-            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { saveModes(); buttons() }
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                if (shuffleModeEnabled) reshuffle()
+                saveModes()
+                buttons()
+            }
             override fun onRepeatModeChanged(repeatMode: Int) { saveModes(); buttons() }
         })
         contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volume)
