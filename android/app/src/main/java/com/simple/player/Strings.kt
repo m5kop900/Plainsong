@@ -9,6 +9,9 @@ fun tr(text: String, vararg args: Any?): String {
 }
 
 val persian: Map<String, String> = mapOf(
+    "Songs" to "آهنگ‌ها",
+    "Folder: %s" to "پوشه: %s",
+    "Find by name" to "جستجو با نام",
     "Network" to "شبکه",
     "Connected" to "متصل",
     "Share" to "اشتراک‌گذاری",

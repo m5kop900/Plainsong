@@ -1,7 +1,7 @@
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("org.jetbrains.kotlin.plugin.compose") }
 android {
     namespace = "com.simple.player"; compileSdk = 35
-    defaultConfig { applicationId = "com.plainsong.player"; minSdk = 26; targetSdk = 35; versionCode = 20; versionName = "0.20" }
+    defaultConfig { applicationId = "com.plainsong.player"; minSdk = 26; targetSdk = 35; versionCode = 21; versionName = "0.21" }
     val keystore = file("release.jks")
     signingConfigs {
         if (keystore.exists()) create("release") {

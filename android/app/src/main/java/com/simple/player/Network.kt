@@ -165,6 +165,7 @@ private fun ClientPage(play: (List<Track>, Int) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HostPage(tracks: List<Track>, playlists: Map<String, List<Long>>) {
     val context = LocalContext.current
@@ -173,11 +174,26 @@ private fun HostPage(tracks: List<Track>, playlists: Map<String, List<Long>>) {
     var lists by remember { mutableStateOf(emptySet<String>()) }
     var albums by remember { mutableStateOf(emptySet<String>()) }
     var songs by remember { mutableStateOf(emptySet<Long>()) }
+    var folders by remember { mutableStateOf(emptySet<String>()) }
     var query by remember { mutableStateOf("") }
+    // which kinds of things are listed; what is ticked stays chosen while its kind is hidden
+    var shown by remember { mutableStateOf(prefs(context).getStringSet("shareShow", setOf("Playlists", "Folders"))!!.toSet()) }
+    // every folder that holds songs, directly or further down
+    val byFolder = remember(tracks) {
+        val out = sortedMapOf<String, MutableList<Track>>()
+        tracks.forEach { t ->
+            var dir = t.path.substring(0, t.path.lastIndexOf('/') + 1)
+            while (dir.isNotEmpty() && !dir.endsWith(":")) {
+                out.getOrPut(dir) { mutableListOf() }.add(t)
+                dir = parentOf(dir)
+            }
+        }
+        out
+    }
     val byAlbum = remember(tracks) { tracks.groupBy { it.album } }
     fun <T> Set<T>.flip(x: T) = if (x in this) this - x else this + x
     val chosen = if (all) tracks else {
-        val ids = songs + lists.flatMap { playlists[it].orEmpty() }
+        val ids = songs + lists.flatMap { playlists[it].orEmpty() } + folders.flatMap { byFolder[it].orEmpty() }.map { it.id }
         tracks.filter { it.id in ids || it.album in albums }
     }
     val running = ShareService.running.value
@@ -201,10 +217,23 @@ private fun HostPage(tracks: List<Track>, playlists: Map<String, List<Long>>) {
         if (!running) {
             item { Choice(tr("Whole library"), all) { all = !all } }
             if (!all) {
-                items(playlists.keys.toList()) { Choice(tr("Playlist: %s", it), it in lists) { lists = lists.flip(it) } }
-                item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(16.dp), singleLine = true, placeholder = { Text(tr("Find albums and songs")) }) }
-                items(byAlbum.keys.filter { it.contains(query, true) }) { Choice(tr("Album: %s", it), it in albums) { albums = albums.flip(it) } }
-                items(tracks.filter { it.title.contains(query, true) }, key = { it.id }) { Choice(it.title, it.id in songs) { songs = songs.flip(it.id) } }
+                item {
+                    FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+                        listOf("Playlists", "Albums", "Folders", "Songs").forEach { kind ->
+                            FilterChip(kind in shown, {
+                                shown = shown.flip(kind)
+                                prefs(context).edit().putStringSet("shareShow", shown).apply()
+                            }, { Text(tr(kind)) })
+                        }
+                    }
+                }
+                item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 8.dp), singleLine = true, placeholder = { Text(tr("Find by name")) }) }
+                if ("Playlists" in shown) items(playlists.keys.filter { it.contains(query, true) }) { Choice(tr("Playlist: %s", it), it in lists) { lists = lists.flip(it) } }
+                if ("Folders" in shown) items(byFolder.keys.filter { it.substringAfter(':').contains(query, true) }) {
+                    Choice(tr("Folder: %s", "${it.substringAfter(':').trimEnd('/')} (${byFolder[it]!!.size})"), it in folders) { folders = folders.flip(it) }
+                }
+                if ("Albums" in shown) items(byAlbum.keys.filter { it.contains(query, true) }) { Choice(tr("Album: %s", it), it in albums) { albums = albums.flip(it) } }
+                if ("Songs" in shown) items(tracks.filter { it.title.contains(query, true) }, key = { it.id }) { Choice(it.title, it.id in songs) { songs = songs.flip(it.id) } }
             }
         }
     }

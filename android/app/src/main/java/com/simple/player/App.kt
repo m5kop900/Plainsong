@@ -36,7 +36,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private const val FAVORITES = "\u0000favorites"
 
 @Composable
 fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
@@ -151,7 +150,6 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
             val shown = remember(tracks, query, tab, album, sort, root, favorites) { when {
                 query.isNotBlank() -> tracks.filter { it.title.contains(query, true) || it.album.contains(query, true) }
                 tab == 1 -> emptyList()
-                album == FAVORITES -> tracks.filter { "${it.id}" in favorites }
                 root.isNotEmpty() && tab == 0 -> (album ?: root).let { at -> tracks.filter { it.path.startsWith(at) && '/' !in it.path.removePrefix(at) } }
                 album != null -> tracks.filter { it.album == album }
                 else -> emptyList()
@@ -165,7 +163,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 }
             }
             }
-            val title = if (query.isNotBlank()) tr("Search") else if (tab == 1) tr("Queue") else if (tab == 2) tr("Settings") else if (tab == 3) tr("Playlists") else if (tab == 4) tr("Network") else if (album == FAVORITES) tr("Favorites") else if (root.isNotEmpty()) album?.dropLast(1)?.substringAfterLast('/')?.substringAfterLast(':') ?: tr("Home") else album ?: tr("Home")
+            val title = if (query.isNotBlank()) tr("Search") else if (tab == 1) tr("Queue") else if (tab == 2) tr("Settings") else if (tab == 3) tr("Playlists") else if (tab == 4) tr("Network") else if (root.isNotEmpty()) album?.dropLast(1)?.substringAfterLast('/')?.substringAfterLast(':') ?: tr("Home") else album ?: tr("Home")
             Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), fontFamily = Serif, fontSize = 38.sp, lineHeight = 42.sp)
                 if (album != null && tab == 0 && query.isBlank()) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { up() }
@@ -178,7 +176,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 }
             }
             if ((album != null && tab == 0) || query.isNotBlank()) {
-                val bulk = if (query.isBlank() && root.isNotEmpty() && album != FAVORITES) tracks.filter { it.path.startsWith(album ?: root) } else shown
+                val bulk = if (query.isBlank() && root.isNotEmpty()) tracks.filter { it.path.startsWith(album ?: root) } else shown
                 ActionBar(listOfNotNull(
                     Action(Icons.Outlined.Shuffle, tr("Shuffle"), bulk.isNotEmpty()) { player?.shuffleModeEnabled = false; play(bulk.shuffled(), 0) },
                     Action(Icons.Outlined.SkipNext, tr("Play next"), bulk.isNotEmpty()) {
@@ -193,7 +191,18 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 SortBar(sort) { sort = it; prefs(context).edit().putString("sort", it).apply() }
             }
             if (root.isEmpty() && tab == 0 && album == null && query.isBlank() && granted) {
-                Button({ player?.shuffleModeEnabled = false; play(tracks.shuffled(), 0) }, Modifier.padding(horizontal = 16.dp), enabled = tracks.isNotEmpty()) { Text(tr("Shuffle all")) }
+                ActionBar(listOf(
+                    Action(Icons.Outlined.Shuffle, tr("Shuffle"), tracks.isNotEmpty()) { player?.shuffleModeEnabled = false; play(tracks.shuffled(), 0) },
+                    Action(Icons.Outlined.SkipNext, tr("Play next"), tracks.isNotEmpty()) {
+                        player?.run { addMediaItems(if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1, tracks.map { it.item() }); prepare() }
+                        Toast.makeText(context, tr("Playing next"), Toast.LENGTH_SHORT).show()
+                    },
+                    Action(Icons.Outlined.QueueMusic, tr("Add to queue"), tracks.isNotEmpty()) {
+                        player?.run { addMediaItems(tracks.map { it.item() }); prepare() }
+                        Toast.makeText(context, tr("Added to queue"), Toast.LENGTH_SHORT).show()
+                    },
+                    Action(Icons.Outlined.PlaylistAdd, tr("Add to playlist"), tracks.isNotEmpty()) { picking = tracks },
+                    Action(Icons.Outlined.Edit, tr("Edit tags"), tracks.isNotEmpty()) { Editors.tags = tracks }))
                 SortBar(homeSort) { homeSort = it; prefs(context).edit().putString("homeSort", it).apply() }
             }
             val albums = remember(tracks, homeSort) { tracks.groupBy { it.album }.toList().let { all ->
@@ -222,24 +231,17 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
             FastScroll(listState, Modifier.weight(1f).alpha(fade.value), { i ->
                 val order = if (home) homeSort else sort
                 if (order == "Newest" || order == "Longest" || tab == 2) null
-                else if (home) albums.getOrNull(i - if (favorites.isNotEmpty()) 1 else 0)?.let { initial(if (order == "Artist") it.second[0].artist else it.first) }
+                else if (home) albums.getOrNull(i)?.let { initial(if (order == "Artist") it.second[0].artist else it.first) }
                 else shown.getOrNull(i)?.let { initial(if (order == "Artist") it.artist else if (order == "Title") it.title else it.album) }
             }) {
             LazyColumn(Modifier.fillMaxSize(), listState) {
                 if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text(tr("Allow access to music")) } }
                 else if (tab == 2 && query.isBlank()) item { Settings(player, tracks.size, theme, onTheme, anim, { anim = it }, { reload++ }) }
                 else if (root.isEmpty() && tab == 0 && album == null && query.isBlank()) {
-                    if (favorites.isNotEmpty()) item {
-                        Row(Modifier.fillMaxWidth().clickable { album = FAVORITES }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Favorite, null)
-                            Text(tr("Favorites"), Modifier.padding(start = 16.dp))
-                        }
-                    }
                     itemsIndexed(albums) { _, (name, list) -> Line(list[0], name, tr("%s tracks", list.size)) { album = name } }
                 } else {
-                    if (root.isNotEmpty() && tab == 0 && query.isBlank() && album != FAVORITES) {
+                    if (root.isNotEmpty() && tab == 0 && query.isBlank()) {
                         val at = album ?: root
-                        if (album == null && favorites.isNotEmpty()) item { FolderLine(tr("Favorites"), Icons.Filled.Favorite) { album = FAVORITES } }
                         val folders = tracks.filter { it.path.startsWith(at) && '/' in it.path.removePrefix(at) }
                             .groupBy { it.path.removePrefix(at).substringBefore('/') }.toList().let { all ->
                                 when (sort) {

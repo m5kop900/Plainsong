@@ -1,4 +1,8 @@
-# Handoff (v0.20)
+# Handoff (v0.21)
+
+## v0.21
+Albums home has the same bulk actions as folders; Favorites rows removed (Liked songs playlist).
+Share picker lists folders and lets the user choose which kinds are shown. Not tested on a device.
 
 ## v0.20
 LAN/Tailscale sharing (`ShareServer.kt`, `ShareService.kt`, `Network.kt`), port 47800, protocol shared with
