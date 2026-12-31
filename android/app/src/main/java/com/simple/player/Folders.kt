@@ -77,16 +77,13 @@ fun FolderPage(
             Text(dir.substringAfter(':').trimEnd('/'), Modifier.weight(1f))
             Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { open(parentOf(dir), "back button") }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            Button({ player?.shuffleModeEnabled = false; play(inside.shuffled(), 0) }, enabled = inside.isNotEmpty()) { Text(tr("Shuffle")) }
-            OutlinedButton({ queue(player?.run { if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1 } ?: 0, tr("Playing next")) }) { Text(tr("Play next")) }
-            OutlinedButton({ queue(player?.mediaItemCount ?: 0, tr("Added to queue")) }) { Text(tr("Add to queue")) }
-            OutlinedButton({ addAll(inside) }, enabled = inside.isNotEmpty()) { Text(tr("Add to playlist")) }
-            OutlinedButton({ Editors.tags = inside }, enabled = inside.isNotEmpty()) { Text(tr("Edit tags")) }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            listOf("Default", "Title", "Artist", "Newest", "Longest").forEach { FilterChip(sort == it, { setSort(it) }, { Text(tr(it)) }) }
-        }
+        ActionBar(listOf(
+            Action(Icons.Outlined.Shuffle, tr("Shuffle"), inside.isNotEmpty()) { player?.shuffleModeEnabled = false; play(inside.shuffled(), 0) },
+            Action(Icons.Outlined.SkipNext, tr("Play next")) { queue(player?.run { if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1 } ?: 0, tr("Playing next")) },
+            Action(Icons.Outlined.QueueMusic, tr("Add to queue")) { queue(player?.mediaItemCount ?: 0, tr("Added to queue")) },
+            Action(Icons.Outlined.PlaylistAdd, tr("Add to playlist"), inside.isNotEmpty()) { addAll(inside) },
+            Action(Icons.Outlined.Edit, tr("Edit tags"), inside.isNotEmpty()) { Editors.tags = inside }))
+        SortBar(sort) { setSort(it) }
         // a fresh list for every folder, so each one starts at the top
         key(dir) {
             val state = rememberLazyListState()

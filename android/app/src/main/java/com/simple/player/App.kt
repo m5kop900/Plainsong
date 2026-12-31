@@ -175,31 +175,22 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
             }
             if ((album != null && tab == 0) || query.isNotBlank()) {
                 val bulk = if (query.isBlank() && root.isNotEmpty() && album != FAVORITES) tracks.filter { it.path.startsWith(album ?: root) } else shown
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-                    Button({ player?.shuffleModeEnabled = false; play(bulk.shuffled(), 0) }, enabled = bulk.isNotEmpty()) { Text(tr("Shuffle")) }
-                    OutlinedButton({
+                ActionBar(listOfNotNull(
+                    Action(Icons.Outlined.Shuffle, tr("Shuffle"), bulk.isNotEmpty()) { player?.shuffleModeEnabled = false; play(bulk.shuffled(), 0) },
+                    Action(Icons.Outlined.SkipNext, tr("Play next"), bulk.isNotEmpty()) {
                         player?.run { addMediaItems(if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1, bulk.map { it.item() }); prepare() }
                         Toast.makeText(context, tr("Playing next"), Toast.LENGTH_SHORT).show()
-                    }, enabled = bulk.isNotEmpty()) { Text(tr("Play next")) }
-                    OutlinedButton({
+                    },
+                    Action(Icons.Outlined.QueueMusic, tr("Add to queue"), bulk.isNotEmpty()) {
                         player?.run { addMediaItems(bulk.map { it.item() }); prepare() }
                         Toast.makeText(context, tr("Added to queue"), Toast.LENGTH_SHORT).show()
-                    }, enabled = bulk.isNotEmpty()) { Text(tr("Add to queue")) }
-                    if (query.isBlank()) OutlinedButton({ Editors.tags = bulk }, enabled = bulk.isNotEmpty()) { Text(tr("Edit tags")) }
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-                    listOf("Default", "Title", "Artist", "Newest", "Longest").forEach { name ->
-                        FilterChip(sort == name, { sort = name; prefs(context).edit().putString("sort", name).apply() }, { Text(tr(name)) })
-                    }
-                }
+                    },
+                    if (query.isBlank()) Action(Icons.Outlined.Edit, tr("Edit tags"), bulk.isNotEmpty()) { Editors.tags = bulk } else null))
+                SortBar(sort) { sort = it; prefs(context).edit().putString("sort", it).apply() }
             }
             if (root.isEmpty() && tab == 0 && album == null && query.isBlank() && granted) {
                 Button({ player?.shuffleModeEnabled = false; play(tracks.shuffled(), 0) }, Modifier.padding(horizontal = 16.dp), enabled = tracks.isNotEmpty()) { Text(tr("Shuffle all")) }
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-                    listOf("Default", "Title", "Artist", "Newest", "Longest").forEach { name ->
-                        FilterChip(homeSort == name, { homeSort = name; prefs(context).edit().putString("homeSort", name).apply() }, { Text(tr(name)) })
-                    }
-                }
+                SortBar(homeSort) { homeSort = it; prefs(context).edit().putString("homeSort", it).apply() }
             }
             val albums = remember(tracks, homeSort) { tracks.groupBy { it.album }.toList().let { all ->
                         when (homeSort) {
