@@ -196,13 +196,19 @@ class PlaybackService : MediaSessionService() {
         prefs(this).registerOnSharedPreferenceChangeListener(changes)
         apply()
         player.addListener(object : Player.Listener {
+            // keep the place after seeking while paused
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) = save()
             override fun onEvents(p: Player, events: Player.Events) {
                 if (p.isPlaying) p.currentMediaItem?.mediaId?.toLongOrNull()?.let { remember(it) }
                 Widget.save(this@PlaybackService, p)
                 handler.removeCallbacks(progress)
                 if (p.isPlaying) handler.postDelayed(progress, 1000)
             }
-            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = saveQueue()
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                saveQueue()
+                // removing or moving songs shifts the playing one without a transition
+                save()
+            }
         })
         session = MediaSession.Builder(this, player).setCallback(object : MediaSession.Callback {
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
