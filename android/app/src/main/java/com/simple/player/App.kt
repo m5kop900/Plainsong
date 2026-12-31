@@ -87,6 +87,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     }
     var homeSort by remember { mutableStateOf(prefs(context).getString("homeSort", "Default")!!) }
     fun favorite(id: Long) {
+        if (id < 0) return // a connected host's track, gone after disconnect
         favorites = if ("$id" in favorites) favorites - "$id" else favorites + "$id"
         prefs(context).edit().putStringSet("fav", favorites).apply()
     }
@@ -101,7 +102,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     val fade = key(tab, album) { remember { Animatable(if (anim) 0f else 1f) } }
     LaunchedEffect(fade) { fade.animateTo(1f, tween(220)) }
     val byId = remember(tracks) { tracks.associateBy { it.id.toString() } }
-    val current = byId[player?.currentMediaItem?.mediaId ?: ""]
+    val current = (player?.currentMediaItem?.mediaId ?: "").let { byId[it] ?: Remote.tracks[it] }
 
     fun play(list: List<Track>, index: Int) {
         Diag.log("tap ${list.getOrNull(index)?.id} index $index of ${list.size}, player ${live?.let { "state ${it.playbackState} connected ${it.isConnected}" } ?: "not ready"}")
@@ -138,7 +139,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
         tick.let {}
         if (isFull && current != null && player != null) {
             PlayerScreen(current, player, player.currentPosition, player.duration, player.isPlaying, player.shuffleModeEnabled, player.repeatMode,
-                "${current.id}" in favorites, lyrics, { favorite(current.id) }, { lyrics = !lyrics }, { picking = listOf(current) },
+                "${current.id}" in favorites, lyrics, { favorite(current.id) }, { lyrics = !lyrics }, { if (current.id >= 0) picking = listOf(current) },
                 { tick++ }, { full = false }, Modifier.weight(1f).fillMaxWidth())
         } else {
             Row(Modifier.padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -164,7 +165,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 }
             }
             }
-            val title = if (query.isNotBlank()) tr("Search") else if (tab == 1) tr("Queue") else if (tab == 2) tr("Settings") else if (tab == 3) tr("Playlists") else if (album == FAVORITES) tr("Favorites") else if (root.isNotEmpty()) album?.dropLast(1)?.substringAfterLast('/')?.substringAfterLast(':') ?: tr("Home") else album ?: tr("Home")
+            val title = if (query.isNotBlank()) tr("Search") else if (tab == 1) tr("Queue") else if (tab == 2) tr("Settings") else if (tab == 3) tr("Playlists") else if (tab == 4) tr("Network") else if (album == FAVORITES) tr("Favorites") else if (root.isNotEmpty()) album?.dropLast(1)?.substringAfterLast('/')?.substringAfterLast(':') ?: tr("Home") else album ?: tr("Home")
             Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), fontFamily = Serif, fontSize = 38.sp, lineHeight = 42.sp)
                 if (album != null && tab == 0 && query.isBlank()) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { up() }
@@ -206,12 +207,14 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                     } }
             if (tab == 1 && query.isBlank() && player != null) Column(Modifier.weight(1f).alpha(fade.value)) {
                 QueueBar(player, tracks)
-                QueueList(player, tracks, current, Modifier.weight(1f))
+                QueueList(player, tracks + Remote.list, current, Modifier.weight(1f))
             }
             else if (tab == 0 && root.isNotEmpty() && query.isBlank() && granted) FolderPage(tracks, root, full, sort,
                 { sort = it; prefs(context).edit().putString("sort", it).apply() }, player, { list, i -> play(list, i) },
                 { t -> FolderActions(t, "${t.id}" in favorites, { favorite(t.id) }, { playNext(t) }, { enqueue(t) }, { picking = listOf(t) }) },
                 current, { picking = it }, Modifier.weight(1f))
+            else if (tab == 4 && query.isBlank()) NetworkPage(tracks, decodePlaylists(prefs(context).getString("playlists", "{}")!!) + ("Liked songs" to favorites.mapNotNull { it.toLongOrNull() }),
+                { list, i -> play(list, i) }, Modifier.weight(1f).alpha(fade.value))
             else if (tab == 3 && query.isBlank()) PlaylistsPage(tracks, favorites, opened, { opened = it }, { list, i -> play(list, i) }, Modifier.weight(1f).alpha(fade.value))
             else {
             val listState = rememberLazyListState()
@@ -278,8 +281,8 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
         if (!(full && current != null)) {
         HorizontalDivider()
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceAround) {
-            listOf(0 to Icons.Outlined.Home, 3 to Icons.Outlined.LibraryMusic, 1 to Icons.Outlined.QueueMusic, 2 to Icons.Outlined.Tune).forEach { (i, icon) ->
-                Btn(icon, listOf(tr("Home"), tr("Queue"), tr("Settings"), tr("Playlists"))[i], tab == i) { tab = i; album = null; opened = null; full = false; query = "" }
+            listOf(0 to Icons.Outlined.Home, 3 to Icons.Outlined.LibraryMusic, 1 to Icons.Outlined.QueueMusic, 4 to Icons.Outlined.Wifi, 2 to Icons.Outlined.Tune).forEach { (i, icon) ->
+                Btn(icon, listOf(tr("Home"), tr("Queue"), tr("Settings"), tr("Playlists"), tr("Network"))[i], tab == i) { tab = i; album = null; opened = null; full = false; query = "" }
             }
         }
         }

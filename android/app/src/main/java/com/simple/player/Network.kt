@@ -1,0 +1,219 @@
+package com.simple.player
+
+import android.Manifest
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+
+/** what the connected host shares; kept while the app lives, so playing tracks keep their titles */
+object Remote {
+    var tracks by mutableStateOf(emptyMap<String, Track>())
+    var list by mutableStateOf(emptyList<Track>())
+    var playlists by mutableStateOf(emptyMap<String, List<Track>>())
+    var name by mutableStateOf("")
+    private var ext = emptyMap<String, String>()
+
+    fun connect(address: String, password: String) {
+        var base = address.trim().trimEnd('/').removePrefix("http://")
+        if (':' !in base) base += ":$SHARE_PORT"
+        base = "http://$base"
+        val key = if (password.isEmpty()) "" else "?key=" + URLEncoder.encode(password, "UTF-8")
+        fun get(path: String): JSONObject {
+            val c = URL(base + path).openConnection() as HttpURLConnection
+            c.connectTimeout = 6000
+            c.readTimeout = 20000
+            try {
+                if (c.responseCode == 401) error(tr("Wrong password"))
+                if (c.responseCode != 200) error(tr("Host answered %s", c.responseCode))
+                return JSONObject(c.inputStream.bufferedReader().readText())
+            } finally {
+                c.disconnect()
+            }
+        }
+        val info = get("/api/info")
+        if (info.optString("app") != "plainsong") error(tr("This is not a Plainsong or Simple host"))
+        val library = get("/api/library$key")
+        val json = library.getJSONArray("tracks")
+        val found = LinkedHashMap<String, Track>()
+        val types = HashMap<String, String>()
+        for (i in 0 until json.length()) {
+            val t = json.getJSONObject(i)
+            val id = t.getString("id")
+            val url = "$base/api/track/${Uri.encode(id)}$key"
+            // negative ids never collide with MediaStore ids
+            found[id] = Track(-1L - i, t.optString("title", "?"), t.optString("artist"), t.optString("album"), Uri.parse(url),
+                duration = (t.optDouble("duration", 0.0) * 1000).toLong())
+            types[url] = t.optString("ext", "mp3").filter { it.isLetterOrDigit() }.take(5)
+        }
+        val lists = library.getJSONArray("playlists")
+        playlists = (0 until lists.length()).associate { i ->
+            val o = lists.getJSONObject(i)
+            val ids = o.getJSONArray("ids")
+            o.getString("name") to List(ids.length()) { found[ids.getString(it)] }.filterNotNull()
+        }
+        list = found.values.toList()
+        tracks = list.associateBy { it.uri.toString() }
+        ext = types
+        name = info.optString("name", "Host")
+    }
+
+    fun disconnect() { name = ""; list = emptyList(); playlists = emptyMap() }
+
+    fun download(c: Context, songs: List<Track>) {
+        val manager = c.getSystemService(DownloadManager::class.java)
+        songs.forEach { t ->
+            val file = "${t.artist} - ${t.title}".replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").take(80) + "." + (ext[t.uri.toString()] ?: "mp3")
+            manager.enqueue(DownloadManager.Request(t.uri).setTitle(t.title)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_MUSIC, "Plainsong/$file"))
+        }
+        Toast.makeText(c, tr("Downloading %s to Music/Plainsong", songs.size), Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
+fun NetworkPage(tracks: List<Track>, playlists: Map<String, List<Long>>, play: (List<Track>, Int) -> Unit, modifier: Modifier) {
+    var share by remember { mutableStateOf(ShareService.running.value) }
+    Column(modifier) {
+        Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+            FilterChip(!share, { share = false }, { Text(tr("Connected")) })
+            FilterChip(share, { share = true }, { Text(if (ShareService.running.value) tr("Sharing (on)") else tr("Share")) })
+        }
+        if (share) HostPage(tracks, playlists) else ClientPage(play)
+    }
+}
+
+@Composable
+private fun ClientPage(play: (List<Track>, Int) -> Unit) {
+    val context = LocalContext.current
+    val p = prefs(context)
+    val scope = rememberCoroutineScope()
+    var address by remember { mutableStateOf(p.getString("netHost", "")!!) }
+    var password by remember { mutableStateOf(p.getString("netPass", "")!!) }
+    var busy by remember { mutableStateOf(false) }
+    var opened by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var waiting by remember { mutableStateOf(emptyList<Track>()) }
+    // Android 8 and 9 need permission to write into Music
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) Remote.download(context, waiting) }
+    fun download(songs: List<Track>) {
+        if (Build.VERSION.SDK_INT >= 29 || context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == 0) Remote.download(context, songs)
+        else { waiting = songs; ask.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
+    }
+    if (Remote.name.isEmpty()) Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Host address (LAN or Tailscale)")) })
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Password, if the host set one")) })
+        Button({
+            busy = true
+            scope.launch {
+                runCatching { withContext(Dispatchers.IO) { Remote.connect(address, password) } }
+                    .onSuccess { p.edit().putString("netHost", address).putString("netPass", password).apply() }
+                    .onFailure { Toast.makeText(context, it.message ?: tr("Could not connect"), Toast.LENGTH_LONG).show() }
+                busy = false
+            }
+        }, enabled = !busy && address.isNotBlank()) { Text(if (busy) tr("Connecting…") else tr("Connect")) }
+    } else {
+        val inList = opened?.let { Remote.playlists[it] ?: Remote.list.filter { t -> t.album == it.removePrefix("album:") } } ?: Remote.list
+        val songs = inList.filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) }
+        val albums = remember(Remote.list) { Remote.list.groupBy { it.album } }
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (opened != null) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { opened = null }
+            Text(opened?.removePrefix("album:") ?: Remote.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Btn(Icons.Outlined.Download, tr("Download these")) { download(songs) }
+            TextButton({ Remote.disconnect(); opened = null }) { Text(tr("Disconnect")) }
+        }
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, placeholder = { Text(tr("Search this host")) })
+        LazyColumn {
+            if (opened == null && query.isBlank()) {
+                items(Remote.playlists.keys.toList()) { name -> FolderLine("$name (${Remote.playlists[name]!!.size})", Icons.Outlined.LibraryMusic) { opened = name } }
+                items(albums.keys.toList()) { name -> FolderLine("$name (${albums[name]!!.size})", Icons.Outlined.Album) { opened = "album:$name" } }
+            }
+            itemsIndexed(songs) { i, t ->
+                Line(t, t.title, t.artist, actions = { Btn(Icons.Outlined.Download, tr("Download")) { download(listOf(t)) } }) { play(songs, i) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HostPage(tracks: List<Track>, playlists: Map<String, List<Long>>) {
+    val context = LocalContext.current
+    var password by remember { mutableStateOf(prefs(context).getString("sharePass", "")!!) }
+    var all by remember { mutableStateOf(true) }
+    var lists by remember { mutableStateOf(emptySet<String>()) }
+    var albums by remember { mutableStateOf(emptySet<String>()) }
+    var songs by remember { mutableStateOf(emptySet<Long>()) }
+    var query by remember { mutableStateOf("") }
+    val byAlbum = remember(tracks) { tracks.groupBy { it.album } }
+    fun <T> Set<T>.flip(x: T) = if (x in this) this - x else this + x
+    val chosen = if (all) tracks else {
+        val ids = songs + lists.flatMap { playlists[it].orEmpty() }
+        tracks.filter { it.id in ids || it.album in albums }
+    }
+    val running = ShareService.running.value
+    LazyColumn {
+        item {
+            Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
+                if (running) {
+                    Text(tr("Connect to one of these:"))
+                    ShareService.addresses().forEach { Text(it, fontSize = 20.sp) }
+                    Button({ context.stopService(Intent(context, ShareService::class.java)) }) { Text(tr("Stop sharing")) }
+                } else {
+                    OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Password (empty = open to everyone)")) })
+                    Button({
+                        prefs(context).edit().putString("sharePass", password).apply()
+                        ShareService.pending = ShareService.Job(chosen, if (all) playlists else playlists.filterKeys { it in lists }, password)
+                        ContextCompat.startForegroundService(context, Intent(context, ShareService::class.java))
+                    }, enabled = chosen.isNotEmpty()) { Text(tr("Share %s tracks", chosen.size)) }
+                }
+            }
+        }
+        if (!running) {
+            item { Choice(tr("Whole library"), all) { all = !all } }
+            if (!all) {
+                items(playlists.keys.toList()) { Choice(tr("Playlist: %s", it), it in lists) { lists = lists.flip(it) } }
+                item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(16.dp), singleLine = true, placeholder = { Text(tr("Find albums and songs")) }) }
+                items(byAlbum.keys.filter { it.contains(query, true) }) { Choice(tr("Album: %s", it), it in albums) { albums = albums.flip(it) } }
+                items(tracks.filter { it.title.contains(query, true) }, key = { it.id }) { Choice(it.title, it.id in songs) { songs = songs.flip(it.id) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Choice(name: String, on: Boolean, flip: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = flip).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(on, { flip() })
+        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

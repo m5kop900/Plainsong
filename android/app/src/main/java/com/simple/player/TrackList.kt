@@ -57,5 +57,5 @@ fun loadTracks(c: Context, all: Boolean = false): List<Track> {
     return out
 }
 
-fun Track.item() = MediaItem.Builder().setMediaId(id.toString()).setUri(uri)
+fun Track.item() = MediaItem.Builder().setMediaId(if (id < 0) uri.toString() else id.toString()).setUri(uri)
     .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).build()).build()

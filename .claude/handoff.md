@@ -1,4 +1,8 @@
-# Handoff (v0.19)
+# Handoff (v0.20)
+
+## v0.20
+LAN/Tailscale sharing (`ShareServer.kt`, `ShareService.kt`, `Network.kt`), port 47800, protocol shared with
+zen-ith4/simpel-musicplayer. Not compiled as an app or tested on a device. Switching queues drops remote songs.
 
 ## Done in v0.19 (every roadmap item is written)
 Diagnostic log (Settings), tag/cover/batch editor, `.lrc` maker, library cache, fast scroller, recently played,

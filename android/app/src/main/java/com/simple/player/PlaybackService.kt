@@ -80,7 +80,7 @@ class PlaybackService : MediaSessionService() {
                 Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
                 else -> Player.REPEAT_MODE_OFF
             }
-            "fav" -> player.currentMediaItem?.mediaId?.let { id ->
+            "fav" -> player.currentMediaItem?.mediaId?.takeIf { it.toLongOrNull() != null }?.let { id ->
                 val old = prefs(this).getStringSet("fav", emptySet())!!
                 prefs(this).edit().putStringSet("fav", if (id in old) old - id else old + id).apply()
             }
@@ -166,7 +166,7 @@ class PlaybackService : MediaSessionService() {
         audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val attributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
         player = ExoPlayer.Builder(this).setAudioAttributes(attributes, true).setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_LOCAL).build()
+            .setWakeMode(C.WAKE_MODE_NETWORK).build()
         val id = audio.generateAudioSessionId()
         player.setAudioSessionId(id)
         prefs(this).edit().putInt("session", id).apply()
@@ -223,7 +223,8 @@ class PlaybackService : MediaSessionService() {
             // rebuild each file's address from its id, so a tapped track is always playable
             override fun onAddMediaItems(mediaSession: MediaSession, controller: MediaSession.ControllerInfo, mediaItems: MutableList<MediaItem>): ListenableFuture<MutableList<MediaItem>> =
                 Futures.immediateFuture(mediaItems.map {
-                    it.buildUpon().setUri(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it.mediaId.toLong())).build()
+                    it.buildUpon().setUri(if (it.mediaId.startsWith("http://")) android.net.Uri.parse(it.mediaId)
+                        else ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it.mediaId.toLong())).build()
                 }.toMutableList())
         }).build()
         buttons()
