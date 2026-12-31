@@ -9,7 +9,7 @@ import org.json.JSONObject
 fun exportData(c: Context, uri: Uri) {
     val p = prefs(c)
     val paths = loadTracks(c, true).associate { it.id to it.path }
-    val settings = listOf("anim", "zero", "headset", "silence", "hideShort", "theme", "speed", "sort", "homeSort", "view", "playlistOrder", "eqOn", "eqPreset", "eqBands", "lang")
+    val settings = listOf("anim", "zero", "headset", "silence", "hideShort", "theme", "speed", "sort", "homeSort", "view", "playlistOrder", "eqOn", "eqPreset", "eqBands", "eqPreamp", "eqBass", "lang")
         .mapNotNull { k -> p.all[k]?.let { k to it } }.toMap()
     val json = backupJson(decodePlaylists(p.getString("playlists", "{}")!!), p.getStringSet("fav", emptySet())!!, settings, paths)
     c.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toString(2).toByteArray()) }
@@ -29,6 +29,7 @@ fun importData(c: Context, uri: Uri) {
     settings.keys().forEach { k ->
         when {
             k == "speed" -> edit.putFloat(k, settings.getDouble(k).toFloat())
+            k == "eqPreamp" || k == "eqBass" -> edit.putInt(k, settings.getInt(k))
             settings.get(k) is Boolean -> edit.putBoolean(k, settings.getBoolean(k))
             else -> edit.putString(k, settings.getString(k))
         }

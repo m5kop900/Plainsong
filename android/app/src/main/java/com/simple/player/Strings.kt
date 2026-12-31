@@ -106,6 +106,7 @@ val persian: Map<String, String> = mapOf(
     "Permission is needed to change the files" to "برای تغییر فایل‌ها اجازه لازم است",
     "Pick the folder from the phone storage list, not Downloads or another app" to "پوشه را از حافظهٔ گوشی انتخاب کنید، نه از Downloads یا اپ دیگر",
     "Play" to "پخش",
+    "Preamp" to "پیش‌تقویت",
     "Play here" to "پخش از اینجا",
     "Play next" to "پخش بعدی",
     "Play or pause" to "پخش یا توقف",

@@ -23,6 +23,8 @@ fun EqSettings() {
         mutableStateOf(p.getString("eqBands", "")!!.split(",").mapNotNull { it.toIntOrNull() }
             .let { saved -> List(frequencies.size) { saved.getOrNull(it) ?: 0 } })
     }
+    var preamp by remember { mutableStateOf(p.getInt("eqPreamp", 0)) }
+    var bass by remember { mutableStateOf(p.getInt("eqBass", 0)) }
     fun save(name: String, new: List<Int>) {
         preset = name
         levels = new
@@ -40,6 +42,12 @@ fun EqSettings() {
                     FilterChip(preset == name, { save(name, presetLevels(gains, frequencies, min, max)) }, { Text(tr(name)) })
                 }
             }
+            Text("${tr("Preamp")}: ${"%+.1f".format(preamp / 100f)} dB", fontSize = 13.sp)
+            Slider(preamp.toFloat(), { preamp = it.toInt() }, valueRange = -1200f..1200f,
+                onValueChangeFinished = { p.edit().putInt("eqPreamp", preamp).apply() })
+            Text("${tr("Bass")}: ${bass / 10}%", fontSize = 13.sp)
+            Slider(bass.toFloat(), { bass = it.toInt() }, valueRange = 0f..1000f,
+                onValueChangeFinished = { p.edit().putInt("eqBass", bass).apply() })
             frequencies.forEachIndexed { i, hz ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (hz >= 1000) "${hz / 1000}k" else "$hz", Modifier.width(44.dp), fontSize = 13.sp)

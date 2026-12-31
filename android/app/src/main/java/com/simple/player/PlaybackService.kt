@@ -51,7 +51,7 @@ class PlaybackService : MediaSessionService() {
     }
     private val changes = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "silence" || key == "sleepAt") apply()
-        if (key == "eqOn" || key == "eqBands") effects?.apply()
+        if (key == "eqOn" || key == "eqBands" || key == "eqPreamp" || key == "eqBass") effects?.apply()
         if (key == "fav") { buttons(); Widget.update(this) }
     }
 
