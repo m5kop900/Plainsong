@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -47,7 +48,10 @@ fun QueueList(player: Player, tracks: List<Track>, current: Track?, modifier: Mo
     var dragged by remember { mutableStateOf<Int?>(null) }
     var offset by remember { mutableFloatStateOf(0f) }
 
-    LazyColumn(modifier) {
+    // opens with the playing song in view, two rows of context above it
+    val list = remember(player) { LazyListState((player.currentMediaItemIndex - 2).coerceAtLeast(0)) }
+
+    LazyColumn(modifier, state = list) {
         items(rows, key = { it.first }) { row ->
             val track = byId[row.second]
             val held = dragged == row.first
