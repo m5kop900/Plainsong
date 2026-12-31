@@ -1,24 +1,29 @@
-# Handoff (v0.18)
+# Handoff (v0.19)
 
-## Done
-Albums and folder views, search, sort, queue (drag, play next, remove), playlists, favorites, lyrics (.lrc), settings,
-backup export/import, notification buttons, configurable widget (`Widget.kt`, `WidgetSettings.kt`).
-v0.18: redesigned full player in `Player.kt` (not compiled locally, untested on device).
-v0.17: tap handlers read the current player; backup keeps clips under 30 s; pure logic moved to `Library.kt`
-with tests in `app/src/test` (CI runs them before building).
+## Done in v0.19 (every roadmap item is written)
+Diagnostic log (Settings), tag/cover/batch editor, `.lrc` maker, library cache, fast scroller, recently played,
+playlist rename/reorder/covers, equalizer, embedded lyrics, multiple queues, widget preview and sizes,
+Persian/English with a language setting, `MainActivity.kt` split.
 
-## Verify first
-- CI was green up to run 15 (before v0.17). Check the run for v0.17: the app itself was not compiled locally
-  (no Android SDK reachable); only `Library.kt` and its tests were.
-- Untested on device: widget, backup, playlists, folder page, Android 8/9 paths.
-- "Tap does not start playing": cause still unconfirmed.
-- "Opening a folder jumps straight back": no cause found in the v0.16 code; waiting for a device test.
-- Signing secrets `SIGNING_KEY` / `SIGNING_PASSWORD`: not confirmed to be set.
+## What was verified, and what was not
+- Verified without an SDK: `./gradlew`-free run of all unit tests with kotlinc 2.0.21; tag output of MP3 (2.3, 2.4),
+  FLAC, AAC and ALAC M4A checked with mutagen, decoded audio identical in ffmpeg.
+- Type-checked against android.jar 35: the files that only use the Android framework.
+- NOT compiled: everything that imports androidx (all Compose UI, service, widget). The first CI run is the first compile.
+- Nothing was tried on a phone.
+- CI was green on run 16 (v0.18).
 
-## Noticed, not changed
-- Folders view with no chosen folder lists internal storage only, not the SD card.
-- With a music folder chosen, Home has no Favorites row (still under Playlists), and the old folder code
-  in `MainActivity.kt` is unreachable.
+## Open
+- "Tap does not start playing" and "opening a folder jumps back": cause unknown. Ask for the diagnostic log
+  (Settings, Copy diagnostic log) right after it happens.
+- Signing secrets: not confirmed to be set.
+
+## Limits, noticed
+- Editing tags covers MP3, FLAC and M4A only. On Android 8-10, files on an SD card cannot be saved.
+- ID3v1 tags are folded into ID3v2 and removed when a file is edited.
+- Playlist covers are not part of the backup export.
+- Folders view with no chosen folder lists internal storage only.
+- With a music folder chosen, Home has no Favorites row, and the old folder code in `App.kt` is unreachable.
 
 ## Next
-Finish section 1 of `ROADMAP.md` after the device test, then section 2 (editors).
+Fix whatever CI reports, then the owner's device test.

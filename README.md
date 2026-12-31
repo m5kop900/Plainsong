@@ -4,8 +4,11 @@ A simple, local, folder-based music player for Android 8+. Kotlin, Jetpack Compo
 Based on the design of [simpel-musicplayer](https://github.com/zen-ith4/simpel-musicplayer) by zen-ith4.
 
 - Albums, search, sorting, shuffle all, queue, favorites
-- Synced lyrics from `.lrc` files (choose your music folder in Settings first)
-- Notification controls, sleep timer, speed, system equalizer, pause at zero volume
+- Synced lyrics from `.lrc` files (choose your music folder in Settings first) or from the file's own tags
+- Built-in tag and cover editor (MP3, FLAC, M4A), single or batch, and an `.lrc` maker
+- Multiple queues, recently played, playlist covers, built-in equalizer
+- English and Persian
+- Notification controls, sleep timer, speed, equalizer, pause at zero volume
 - Customizable home screen widget, backup export and import
 - Black and white theme, light and dark
 
