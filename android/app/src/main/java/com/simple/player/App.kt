@@ -266,7 +266,10 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
             if (current != null && player != null) {
                 HorizontalDivider()
                 Row(Modifier.clickable { full = true }.padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Cover(current, Modifier.size(40.dp))
+                    Column {
+                        Cover(current, Modifier.size(40.dp))
+                        PlayProgress(player, Modifier.padding(top = 3.dp).width(40.dp).height(3.dp))
+                    }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(current.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                         Text(current.artist, maxLines = 1, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
