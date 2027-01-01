@@ -25,7 +25,7 @@ fun decodeQueues(text: String): List<SavedQueue> = runCatching {
     List(all.length()) { i ->
         val q = all.getJSONObject(i)
         val ids = q.getJSONArray("ids")
-        SavedQueue(q.getString("name"), List(ids.length()) { ids.getString(it) }, // older versions saved numbers
+        SavedQueue(q.getString("name"), List(ids.length()) { ids.get(it).toString() }, // older versions saved numbers
             q.getInt("index"), q.getLong("position"), decodeNames(q.optJSONObject("remote")))
     }
 }.getOrDefault(emptyList())
