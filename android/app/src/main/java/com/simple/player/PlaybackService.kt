@@ -90,17 +90,17 @@ class PlaybackService : MediaSessionService() {
     private fun button(action: String, name: String, icon: Int) = CommandButton.Builder()
         .setDisplayName(tr(name)).setIconResId(icon).setSessionCommand(SessionCommand(action, Bundle.EMPTY)).build()
 
-    /** favorite, shuffle and repeat in the media notification */
+    /** shuffle, repeat and favorite in the media notification. Android 13+ shows only the first two extra buttons */
     private fun buttons() {
         val liked = player.currentMediaItem?.mediaId in prefs(this).getStringSet("fav", emptySet())!!
         session?.setCustomLayout(listOf(
-            button("fav", "Favorite", if (liked) R.drawable.ic_heart_on else R.drawable.ic_heart),
             button("shuffle", "Shuffle", if (player.shuffleModeEnabled) R.drawable.ic_shuffle_on else R.drawable.ic_shuffle),
             button("repeat", "Repeat", when (player.repeatMode) {
                 Player.REPEAT_MODE_ONE -> R.drawable.ic_repeat_one
                 Player.REPEAT_MODE_ALL -> R.drawable.ic_repeat_on
                 else -> R.drawable.ic_repeat
-            })))
+            }),
+            button("fav", "Favorite", if (liked) R.drawable.ic_heart_on else R.drawable.ic_heart)))
     }
 
     private fun command(action: String) {
