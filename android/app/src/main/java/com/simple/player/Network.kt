@@ -6,6 +6,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -114,27 +119,20 @@ private fun Progress() {
 }
 
 @Composable
-fun NetworkPage(tracks: List<Track>, playlists: Map<String, List<Long>>, play: (List<Track>, Int) -> Unit, modifier: Modifier) {
+fun NetworkPage(tracks: List<Track>, playlists: Map<String, List<Long>>, play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boolean) -> Unit, modifier: Modifier) {
     var share by remember { mutableStateOf(ShareService.running.value) }
     Column(modifier) {
         Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             FilterChip(!share, { share = false }, { Text(tr("Connected")) })
             FilterChip(share, { share = true }, { Text(if (ShareService.running.value) tr("Sharing (on)") else tr("Share")) })
         }
-        if (share) HostPage(tracks, playlists) else ClientPage(play)
+        if (share) HostPage(tracks, playlists) else ClientPage(play, queue)
     }
 }
 
 @Composable
-private fun ClientPage(play: (List<Track>, Int) -> Unit) {
+private fun ClientPage(play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boolean) -> Unit) {
     val context = LocalContext.current
-    val p = prefs(context)
-    val scope = rememberCoroutineScope()
-    var address by remember { mutableStateOf(p.getString("netHost", "")!!) }
-    var password by remember { mutableStateOf(p.getString("netPass", "")!!) }
-    var busy by remember { mutableStateOf(false) }
-    var opened by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
     var waiting by remember { mutableStateOf(emptyList<Track>()) }
     // Android 8 and 9 need permission to write into Music
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) Remote.download(context, waiting) }
@@ -142,38 +140,81 @@ private fun ClientPage(play: (List<Track>, Int) -> Unit) {
         if (Build.VERSION.SDK_INT >= 29 || context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == 0) Remote.download(context, songs)
         else { waiting = songs; ask.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
     }
-    if (Remote.name.isEmpty()) Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
+    if (Remote.name.isEmpty()) ConnectForm() else Library(play, queue, ::download)
+}
+
+@Composable
+private fun ConnectForm() {
+    val context = LocalContext.current
+    val p = prefs(context)
+    val scope = rememberCoroutineScope()
+    var address by remember { mutableStateOf(p.getString("netHost", "")!!) }
+    var password by remember { mutableStateOf(p.getString("netPass", "")!!) }
+    var busy by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+        Icon(Icons.Outlined.Wifi, null, Modifier.size(48.dp))
+        Text(tr("Connect to a device"), fontSize = 20.sp)
+        Text(tr("Open Share on the other device, then type the address it shows."), textAlign = TextAlign.Center,
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Host address (LAN or Tailscale)")) })
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(tr("Password, if the host set one")) })
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true,
+            visualTransformation = PasswordVisualTransformation(), label = { Text(tr("Password, if the host set one")) })
+        if (problem.isNotEmpty()) Text(problem, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
         Button({
             busy = true
+            problem = ""
             scope.launch {
                 runCatching { withContext(Dispatchers.IO) { Remote.connect(address, password) } }
                     .onSuccess { p.edit().putString("netHost", address).putString("netPass", password).apply() }
-                    .onFailure { Toast.makeText(context, it.message ?: tr("Could not connect"), Toast.LENGTH_LONG).show() }
+                    .onFailure { problem = it.message ?: tr("Could not connect") }
                 busy = false
             }
-        }, enabled = !busy && address.isNotBlank()) { Text(if (busy) tr("Connecting…") else tr("Connect")) }
-    } else {
-        val inList = opened?.let { Remote.playlists[it] ?: Remote.list.filter { t -> t.album == it.removePrefix("album:") } } ?: Remote.list
-        val songs = remember(Remote.list, opened, query) { inList.filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) } }
-        val albums = remember(Remote.list) { Remote.list.groupBy { it.album } }
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (opened != null) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { opened = null }
-            Text(opened?.removePrefix("album:") ?: Remote.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Btn(Icons.Outlined.Download, tr("Download these")) { download(songs) }
-            TextButton({ Remote.disconnect(); opened = null }) { Text(tr("Disconnect")) }
+        }, Modifier.fillMaxWidth(), enabled = !busy && address.isNotBlank()) { Text(if (busy) tr("Connecting…") else tr("Connect")) }
+    }
+}
+
+/** the host's music, laid out like Home: kinds, bulk actions, rows with covers */
+@Composable
+private fun Library(play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boolean) -> Unit, download: (List<Track>) -> Unit) {
+    var kind by remember { mutableStateOf("Albums") }
+    var opened by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    val albums = remember(Remote.list) { Remote.list.groupBy { it.album }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
+    val groups: Map<String, List<Track>> = if (kind == "Playlists") Remote.playlists.filterValues { it.isNotEmpty() } else albums
+    val inside = opened?.let { groups[it] }
+    val songs = remember(Remote.list, kind, opened, query) {
+        (inside ?: Remote.list).filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) }
+    }
+    val listing = inside == null && kind != "Songs" && query.isBlank()
+    BackHandler(inside != null) { opened = null }
+
+    Row(Modifier.padding(16.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (inside != null) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { opened = null }
+        Column(Modifier.weight(1f)) {
+            Text(opened ?: Remote.name, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(tr("%s tracks", (inside ?: Remote.list).size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Progress()
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, placeholder = { Text(tr("Search this host")) })
-        LazyColumn {
-            if (opened == null && query.isBlank()) {
-                items(Remote.playlists.keys.toList()) { name -> FolderLine("$name (${Remote.playlists[name]!!.size})", Icons.Outlined.LibraryMusic) { opened = name } }
-                items(albums.keys.toList()) { name -> FolderLine("$name (${albums[name]!!.size})", Icons.Outlined.Album) { opened = "album:$name" } }
-            }
-            itemsIndexed(songs) { i, t ->
-                Line(t, t.title, t.artist, actions = { Btn(Icons.Outlined.Download, tr("Download")) { download(listOf(t)) } }) { play(songs, i) }
-            }
+        TextButton({ Remote.disconnect() }) { Text(tr("Disconnect")) }
+    }
+    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, placeholder = { Text(tr("Search this host")) })
+    if (inside == null) Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+        listOf("Albums", "Playlists", "Songs").forEach { k -> FilterChip(kind == k, { kind = k }, { Text(tr(k)) }) }
+    }
+    val target = if (listing) Remote.list else songs
+    ActionBar(listOf(
+        Action(Icons.Outlined.Shuffle, tr("Shuffle"), target.isNotEmpty()) { play(target.shuffled(), 0) },
+        Action(Icons.Outlined.SkipNext, tr("Play next"), target.isNotEmpty()) { queue(target, true) },
+        Action(Icons.Outlined.QueueMusic, tr("Add to queue"), target.isNotEmpty()) { queue(target, false) },
+        Action(Icons.Outlined.Download, tr("Download"), target.isNotEmpty()) { download(target) }))
+    Progress()
+    LazyColumn {
+        if (listing) items(groups.keys.toList()) { name ->
+            val inGroup = groups.getValue(name)
+            Line(inGroup.first(), name, tr("%s tracks", inGroup.size)) { opened = name }
+        }
+        else itemsIndexed(songs) { i, t ->
+            Line(t, t.title, t.artist, actions = { Btn(Icons.Outlined.Download, tr("Download")) { download(listOf(t)) } }) { play(songs, i) }
         }
     }
 }

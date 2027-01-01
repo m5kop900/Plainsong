@@ -223,7 +223,10 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 { t -> FolderActions(t, "${t.id}" in favorites, { favorite(t.id) }, { playNext(t) }, { enqueue(t) }, { picking = listOf(t) }) },
                 current, { picking = it }, Modifier.weight(1f))
             else if (tab == 4 && query.isBlank()) NetworkPage(tracks, decodePlaylists(prefs(context).getString("playlists", "{}")!!) + ("Liked songs" to favorites.mapNotNull { it.toLongOrNull() }),
-                { list, i -> play(list, i) }, Modifier.weight(1f).alpha(fade.value))
+                { list, i -> play(list, i) }, { list, next ->
+                    player?.run { addMediaItems(if (next && mediaItemCount > 0) currentMediaItemIndex + 1 else mediaItemCount, list.map { it.item() }); prepare() }
+                    Toast.makeText(context, if (next) tr("Playing next") else tr("Added to queue"), Toast.LENGTH_SHORT).show()
+                }, Modifier.weight(1f).alpha(fade.value))
             else if (tab == 3 && query.isBlank()) PlaylistsPage(tracks, favorites, opened, { opened = it }, { list, i -> play(list, i) }, Modifier.weight(1f).alpha(fade.value))
             else {
             val listState = rememberLazyListState()

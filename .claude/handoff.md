@@ -1,4 +1,7 @@
-# Handoff (v0.22)
+# Handoff (v0.23)
+
+## v0.23
+Connected page redesigned like Home (kinds, action bar, rows with covers); new connect form. Not seen on a device.
 
 ## v0.22
 Queue clear button. Downloads go through `DownloadService.kt` (3 at a time, progress, cancel, skips files

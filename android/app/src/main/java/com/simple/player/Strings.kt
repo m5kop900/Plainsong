@@ -9,6 +9,8 @@ fun tr(text: String, vararg args: Any?): String {
 }
 
 val persian: Map<String, String> = mapOf(
+    "Connect to a device" to "اتصال به دستگاه",
+    "Open Share on the other device, then type the address it shows." to "در دستگاه دیگر اشتراک‌گذاری را روشن کنید و نشانی‌ای که نشان می‌دهد را وارد کنید.",
     "Clear" to "پاک کردن",
     "Clear queue" to "پاک کردن صف",
     "Downloading %s of %s" to "دانلود %s از %s",
