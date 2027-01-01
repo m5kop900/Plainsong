@@ -14,6 +14,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -45,6 +51,8 @@ object Remote {
     var list by mutableStateOf(emptyList<Track>())
     var playlists by mutableStateOf(emptyMap<String, List<Track>>())
     var name by mutableStateOf("")
+    var online by mutableStateOf(true) // false while the host stops answering
+    private var host = ""
     var folders = emptyMap<Long, String>() // track id to its folder on the host, "" at the top
         private set
     private var ext = emptyMap<String, String>()
@@ -93,11 +101,21 @@ object Remote {
         tracks = list.associateBy { it.uri.toString() }
         ext = types
         folders = where
+        host = base
+        online = true
         name = info.optString("name", "Host")
     }
 
+    /** true if the host still answers; blocks, so call it off the main thread */
+    fun ping(): Boolean = runCatching {
+        val c = URL("$host/api/info").openConnection() as HttpURLConnection
+        c.connectTimeout = 3000
+        c.readTimeout = 3000
+        try { c.responseCode == 200 } finally { c.disconnect() }
+    }.getOrDefault(false)
+
     fun disconnect() {
-        name = ""; list = emptyList(); playlists = emptyMap()
+        name = ""; online = true; list = emptyList(); playlists = emptyMap()
         hostKind = "Albums"; hostOpened = null; hostDir = ""; hostScroll.clear()
     }
 
@@ -184,6 +202,35 @@ private var hostOpened by mutableStateOf<String?>(null)
 private var hostDir by mutableStateOf("")
 private val hostScroll = HashMap<String, LazyListState>()
 
+/** the host as one card: its state, the way out, and the kinds of things to browse */
+@Composable
+private fun HostCard(place: String, count: Int, back: (() -> Unit)?, kinds: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(16.dp, 4.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceVariant).padding(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (back != null) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back"), click = back)
+            // filled while the host answers, an empty ring once it stops
+            else Box(Modifier.padding(horizontal = 12.dp).size(8.dp).clip(CircleShape)
+                .then(if (Remote.online) Modifier.background(colors.onSurface) else Modifier.border(1.dp, colors.onSurface, CircleShape)))
+            Column(Modifier.weight(1f)) {
+                Text(place, fontFamily = Serif, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (Remote.online) tr("%s tracks", count) else tr("Disconnected, retrying…"), fontSize = 12.sp,
+                    color = if (Remote.online) colors.onSurfaceVariant else colors.error)
+            }
+            Btn(Icons.Outlined.LinkOff, tr("Disconnect")) { Remote.disconnect() }
+        }
+        if (kinds) Row(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(12.dp)).background(colors.background).padding(3.dp)) {
+            listOf("Albums", "Folders", "Playlists", "Songs").forEach { k ->
+                Text(tr(k), Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                    .background(if (hostKind == k) colors.onSurface else Color.Transparent)
+                    .clickable { hostKind = k; hostDir = "" }.padding(2.dp, 8.dp),
+                    color = if (hostKind == k) colors.surface else colors.onSurfaceVariant,
+                    fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
 /** the host's music, laid out like Home: kinds, bulk actions, rows with covers */
 @Composable
 private fun Library(query: String, play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boolean) -> Unit, download: (List<Track>) -> Unit) {
@@ -204,17 +251,8 @@ private fun Library(query: String, play: (List<Track>, Int) -> Unit, queue: (Lis
     fun up() { if (inside != null) hostOpened = null else hostDir = hostDir.substringBeforeLast('/', "") }
     BackHandler(deep) { up() }
 
-    if (inside == null) Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-        listOf("Albums", "Folders", "Playlists", "Songs").forEach { k -> FilterChip(hostKind == k, { hostKind = k; hostDir = "" }, { Text(tr(k)) }) }
-    }
-    // one quiet line: where you are, how much is there, and the way out
-    Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (deep) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { up() }
-        val place = hostOpened ?: if (browsing && hostDir.isNotEmpty()) hostDir.substringAfterLast('/') else Remote.name
-        Text("$place · ${tr("%s tracks", (inside ?: below).size)}", Modifier.weight(1f), fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Btn(Icons.Outlined.LinkOff, tr("Disconnect")) { Remote.disconnect() }
-    }
+    val place = hostOpened ?: if (browsing && hostDir.isNotEmpty()) hostDir.substringAfterLast('/') else Remote.name
+    HostCard(place, (inside ?: below).size, if (deep) ::up else null, inside == null)
     val target = if (listing) Remote.list else if (browsing && query.isBlank()) below else songs
     ActionBar(listOf(
         Action(Icons.Outlined.Shuffle, tr("Shuffle"), target.isNotEmpty()) { play(target.shuffled(), 0) },

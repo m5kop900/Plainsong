@@ -38,6 +38,7 @@ class ShareService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("share", tr("Sharing"), NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 1, Intent(this, ShareService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
         val note = Notification.Builder(this, "share").setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .setContentTitle(tr("Sharing %s tracks", job.tracks.size)).addAction(Notification.Action.Builder(null, tr("Stop"), stop).build()).build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(7, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) else startForeground(7, note)
         server?.stop()

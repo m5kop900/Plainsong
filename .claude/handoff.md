@@ -1,4 +1,8 @@
-# Handoff (v0.32)
+# Handoff (v0.33)
+
+## v0.33
+Notifications open the app. Connected page: one card holds the host, disconnect and the Albums/Folders/Playlists/Songs strip.
+The host is pinged every 5 s; two misses show it as disconnected until it answers. Not compiled or tested on a device.
 
 ## v0.32
 Notification: shuffle and repeat come first (Android 13+ shows two extra buttons, so the heart is hidden there).

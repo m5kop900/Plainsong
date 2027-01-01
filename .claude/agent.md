@@ -29,4 +29,5 @@ Files without `androidx`/`android` imports are compiled and tested without an SD
 
 ## Build and release
 No local Android SDK is assumed; GitHub Actions (`.github/workflows/android.yml`) builds the APK.
-The owner works from a phone and pushes with Termux. Bump `versionCode`/`versionName` on each change.
+The owner works from a phone and pushes with Termux.
+Hand changes over as a git `.bundle` file, not a patch. Bump `versionCode`/`versionName` on each change.

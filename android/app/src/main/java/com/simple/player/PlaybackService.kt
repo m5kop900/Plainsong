@@ -1,5 +1,7 @@
 package com.simple.player
 
+import android.content.Intent
+import android.app.PendingIntent
 import android.content.ContentUris
 import android.content.Context
 import android.content.SharedPreferences
@@ -276,7 +278,10 @@ class PlaybackService : MediaSessionService() {
                     it.buildUpon().setUri(if (it.mediaId.startsWith("http://")) android.net.Uri.parse(it.mediaId)
                         else ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it.mediaId.toLong())).build()
                 }.toMutableList())
-        }).build()
+        })
+            // tapping the notification opens the app
+            .setSessionActivity(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
+            .build()
         buttons()
     }
 

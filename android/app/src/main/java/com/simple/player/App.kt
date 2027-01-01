@@ -69,6 +69,20 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     val find = if (hostSearch) "" else query
     // what was typed for a host must not turn into a phone search when it goes away
     LaunchedEffect(Remote.name) { if (tab == 4 && Remote.name.isEmpty()) query = "" }
+    // ask the host every few seconds; two misses in a row, so one slow answer is not called a disconnect
+    LaunchedEffect(Remote.name) {
+        var misses = 0
+        while (Remote.name.isNotEmpty()) {
+            delay(5000)
+            val answered = withContext(Dispatchers.IO) { Remote.ping() }
+            if (Remote.name.isEmpty()) break
+            misses = if (answered) 0 else misses + 1
+            if (Remote.online != misses < 2) {
+                Remote.online = misses < 2
+                Toast.makeText(context, if (Remote.online) tr("Connected again") else tr("Disconnected from the host"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     var lyrics by remember { mutableStateOf(false) }
     var sort by remember { mutableStateOf(prefs(context).getString("sort", "Default")!!) }
     var tick by remember { mutableIntStateOf(0) }

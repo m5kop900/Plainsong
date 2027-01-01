@@ -69,6 +69,7 @@ class DownloadService : Service() {
         val cancel = PendingIntent.getService(this, 2, Intent(this, DownloadService::class.java).setAction("cancel"), PendingIntent.FLAG_IMMUTABLE)
         val at = done.intValue + failed.intValue
         return Notification.Builder(this, "download").setSmallIcon(android.R.drawable.stat_sys_download).setOnlyAlertOnce(true)
+            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .setContentTitle(tr("Downloading %s of %s", at, total.intValue)).setProgress(total.intValue, at, false)
             .addAction(Notification.Action.Builder(null, tr("Cancel"), cancel).build()).build()
     }
