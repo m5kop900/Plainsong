@@ -135,6 +135,7 @@ val persian: Map<String, String> = mapOf(
     "Newest" to "تازه‌ترین",
     "Next" to "بعدی",
     "No cover" to "بدون کاور",
+    "The host sent no lyrics for this song." to "میزبان متنی برای این آهنگ نفرستاد.",
     "No lyrics in the file and no .lrc beside it. For .lrc files, choose your music folder in Settings." to "نه داخل فایل متنی هست و نه فایل lrc کنارش. برای فایل‌های lrc پوشهٔ موسیقی را در تنظیمات انتخاب کنید.",
     "OK" to "باشه",
     "Off" to "خاموش",

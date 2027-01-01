@@ -1,4 +1,10 @@
-# Handoff (v0.31)
+# Handoff (v0.32)
+
+## v0.32
+Notification: shuffle and repeat come first (Android 13+ shows two extra buttons, so the heart is hidden there).
+Connected page keeps folder, album and scroll place (state moved out of the composition).
+Share server has `/api/cover/<id>` and `/api/lyrics/<id>`; the phone client uses them. zen-ith4/simpel-musicplayer
+does not serve them yet. Not compiled or tested on a device.
 
 ## v0.31
 Title row on top (refresh at its end), search under it; sorting moved into a button inside the search field.
