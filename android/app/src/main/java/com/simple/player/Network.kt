@@ -124,19 +124,14 @@ private fun Progress() {
 }
 
 @Composable
-fun NetworkPage(tracks: List<Track>, playlists: Map<String, List<Long>>, play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boolean) -> Unit, modifier: Modifier) {
-    var share by remember { mutableStateOf(ShareService.running.value) }
+fun NetworkPage(share: Boolean, query: String, tracks: List<Track>, playlists: Map<String, List<Long>>, play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boolean) -> Unit, modifier: Modifier) {
     Column(modifier) {
-        Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-            FilterChip(!share, { share = false }, { Text(tr("Connected")) })
-            FilterChip(share, { share = true }, { Text(if (ShareService.running.value) tr("Sharing (on)") else tr("Share")) })
-        }
-        if (share) HostPage(tracks, playlists) else ClientPage(play, queue)
+        if (share) HostPage(tracks, playlists) else ClientPage(query, play, queue)
     }
 }
 
 @Composable
-private fun ClientPage(play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boolean) -> Unit) {
+private fun ClientPage(query: String, play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boolean) -> Unit) {
     val context = LocalContext.current
     var waiting by remember { mutableStateOf(emptyList<Track>()) }
     // Android 8 and 9 need permission to write into Music
@@ -145,7 +140,7 @@ private fun ClientPage(play: (List<Track>, Int) -> Unit, queue: (List<Track>, Bo
         if (Build.VERSION.SDK_INT >= 29 || context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == 0) Remote.download(context, songs)
         else { waiting = songs; ask.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
     }
-    if (Remote.name.isEmpty()) ConnectForm() else Library(play, queue, ::download)
+    if (Remote.name.isEmpty()) ConnectForm() else Library(query, play, queue, ::download)
 }
 
 @Composable
@@ -181,10 +176,9 @@ private fun ConnectForm() {
 
 /** the host's music, laid out like Home: kinds, bulk actions, rows with covers */
 @Composable
-private fun Library(play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boolean) -> Unit, download: (List<Track>) -> Unit) {
+private fun Library(query: String, play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boolean) -> Unit, download: (List<Track>) -> Unit) {
     var kind by remember { mutableStateOf("Albums") }
     var opened by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
     var dir by remember { mutableStateOf("") }
     val albums = remember(Remote.list) { Remote.list.groupBy { it.album }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
     val groups: Map<String, List<Track>> = if (kind == "Playlists") Remote.playlists.filterValues { it.isNotEmpty() } else albums
@@ -203,17 +197,16 @@ private fun Library(play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boole
     fun up() { if (inside != null) opened = null else dir = dir.substringBeforeLast('/', "") }
     BackHandler(deep) { up() }
 
-    Row(Modifier.padding(16.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (deep) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { up() }
-        Column(Modifier.weight(1f)) {
-            Text(opened ?: if (browsing && dir.isNotEmpty()) dir.substringAfterLast('/') else Remote.name, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(tr("%s tracks", (inside ?: below).size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        TextButton({ Remote.disconnect() }) { Text(tr("Disconnect")) }
-    }
-    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, placeholder = { Text(tr("Search this host")) })
     if (inside == null) Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
         listOf("Albums", "Folders", "Playlists", "Songs").forEach { k -> FilterChip(kind == k, { kind = k; dir = "" }, { Text(tr(k)) }) }
+    }
+    // one quiet line: where you are, how much is there, and the way out
+    Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (deep) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { up() }
+        val place = opened ?: if (browsing && dir.isNotEmpty()) dir.substringAfterLast('/') else Remote.name
+        Text("$place · ${tr("%s tracks", (inside ?: below).size)}", Modifier.weight(1f), fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Btn(Icons.Outlined.LinkOff, tr("Disconnect")) { Remote.disconnect() }
     }
     val target = if (listing) Remote.list else if (browsing && query.isBlank()) below else songs
     ActionBar(listOf(

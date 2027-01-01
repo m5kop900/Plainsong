@@ -35,6 +35,7 @@ val persian: Map<String, String> = mapOf(
     "Connecting…" to "در حال اتصال…",
     "Connect" to "اتصال",
     "Download these" to "دانلود این‌ها",
+    "Sort" to "مرتب‌سازی",
     "Disconnect" to "قطع اتصال",
     "Search this host" to "جستجو در این میزبان",
     "Download" to "دانلود",

@@ -12,10 +12,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -53,16 +51,20 @@ fun ActionBar(actions: List<Action>) {
     }
 }
 
-/** the sort choices as one segmented strip */
+/** the sort choices, behind a button inside the search field */
 @Composable
-fun SortBar(selected: String, pick: (String) -> Unit) {
+fun SortButton(selected: String, pick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(16.dp, 4.dp).clip(RoundedCornerShape(10.dp)).background(colors.surfaceVariant).padding(3.dp)) {
-        listOf("Default", "Title", "Artist", "Newest", "Longest").forEach {
-            Text(tr(it), Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
-                .background(if (selected == it) colors.onSurface else Color.Transparent).clickable { pick(it) }.padding(2.dp, 8.dp),
-                color = if (selected == it) colors.surface else colors.onSurfaceVariant,
-                fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Box {
+        IconButton({ open = true }) {
+            Icon(Icons.Outlined.FilterList, tr("Sort"), tint = if (selected == "Default") colors.onSurfaceVariant else colors.onSurface)
+        }
+        DropdownMenu(open, { open = false }) {
+            listOf("Default", "Title", "Artist", "Newest", "Longest").forEach {
+                DropdownMenuItem({ Text(tr(it)) }, { open = false; pick(it) },
+                    trailingIcon = if (selected == it) ({ Icon(Icons.Outlined.Check, null) }) else null)
+            }
         }
     }
 }

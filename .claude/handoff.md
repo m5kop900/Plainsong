@@ -1,4 +1,8 @@
-# Handoff (v0.30)
+# Handoff (v0.31)
+
+## v0.31
+Title row on top (refresh at its end), search under it; sorting moved into a button inside the search field.
+Network: Connected/Share chips sit beside the title, the top search searches the connected host. Not compiled or tested on a device.
 
 ## v0.30
 A host's songs now stay in queues across queue switches and restarts (saved by address with title and artist).

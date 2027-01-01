@@ -39,7 +39,7 @@ private var openFolder by mutableStateOf("")
 /** one folder as it is on disk: subfolders first, then its songs */
 @Composable
 fun FolderPage(
-    tracks: List<Track>, root: String, covered: Boolean, sort: String, setSort: (String) -> Unit,
+    tracks: List<Track>, root: String, covered: Boolean, sort: String,
     player: Player?, play: (List<Track>, Int) -> Unit, actions: @Composable (Track) -> Unit, current: Track?, addAll: (List<Track>) -> Unit, modifier: Modifier
 ) {
     val context = LocalContext.current
@@ -83,7 +83,6 @@ fun FolderPage(
             Action(Icons.Outlined.QueueMusic, tr("Add to queue")) { queue(player?.mediaItemCount ?: 0, tr("Added to queue")) },
             Action(Icons.Outlined.PlaylistAdd, tr("Add to playlist"), inside.isNotEmpty()) { addAll(inside) },
             Action(Icons.Outlined.Edit, tr("Edit tags"), inside.isNotEmpty()) { Editors.tags = inside }))
-        SortBar(sort) { setSort(it) }
         // a fresh list for every folder, so each one starts at the top
         key(dir) {
             val state = rememberLazyListState()
