@@ -168,7 +168,8 @@ class PlaybackService : MediaSessionService() {
 
     private fun saveQueue() {
         val ids = (0 until player.mediaItemCount).joinToString(",") { player.getMediaItemAt(it).mediaId }
-        prefs(this).edit().putString("queue", ids).apply()
+        val names = remoteNames((0 until player.mediaItemCount).map { player.getMediaItemAt(it) })
+        prefs(this).edit().putString("queue", ids).putString("queueRemote", encodeNames(names).toString()).apply()
     }
 
     private val progress = object : Runnable {
@@ -193,9 +194,8 @@ class PlaybackService : MediaSessionService() {
 
     private fun restore() {
         val p = prefs(this)
-        val items = p.getString("queue", "")!!.split(",").mapNotNull { it.toLongOrNull() }.map {
-            MediaItem.Builder().setMediaId(it.toString()).setUri(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it)).build()
-        }
+        val names = runCatching { decodeNames(org.json.JSONObject(p.getString("queueRemote", "{}")!!)) }.getOrDefault(emptyMap())
+        val items = p.getString("queue", "")!!.split(",").filter { isRemote(it) || it.toLongOrNull() != null }.map { savedItem(it, names) }
         if (items.isEmpty()) return
         player.setMediaItems(items, p.getInt("index", 0).coerceIn(items.indices), p.getLong("position", 0))
         player.prepare()

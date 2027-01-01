@@ -1,4 +1,8 @@
-# Handoff (v0.29)
+# Handoff (v0.30)
+
+## v0.30
+A host's songs now stay in queues across queue switches and restarts (saved by address with title and artist).
+They still need the host to be sharing to play. Not compiled or tested on a device.
 
 ## v0.29
 Queue showed "?" for a connected host's songs: rows were looked up by id, but their media id is the address.
@@ -35,7 +39,7 @@ Share picker lists folders and lets the user choose which kinds are shown. Not t
 
 ## v0.20
 LAN/Tailscale sharing (`ShareServer.kt`, `ShareService.kt`, `Network.kt`), port 47800, protocol shared with
-zen-ith4/simpel-musicplayer. Not compiled as an app or tested on a device. Switching queues drops remote songs.
+zen-ith4/simpel-musicplayer. Not compiled as an app or tested on a device.
 
 ## Done in v0.19 (every roadmap item is written)
 Diagnostic log (Settings), tag/cover/batch editor, `.lrc` maker, library cache, fast scroller, recently played,

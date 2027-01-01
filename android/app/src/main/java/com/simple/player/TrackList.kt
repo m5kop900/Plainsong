@@ -57,5 +57,21 @@ fun loadTracks(c: Context, all: Boolean = false): List<Track> {
     return out
 }
 
+/** titles and artists of the host's songs among [items], to be saved with a queue */
+fun remoteNames(items: List<MediaItem>) = items.filter { isRemote(it.mediaId) }
+    .associate { it.mediaId to (it.mediaMetadata.title?.toString().orEmpty() to it.mediaMetadata.artist?.toString().orEmpty()) }
+
+/** a saved queue entry as the player takes it */
+fun savedItem(id: String, remote: Map<String, Pair<String, String>>): MediaItem {
+    val uri = if (isRemote(id)) Uri.parse(id) else ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id.toLong())
+    val names = remote[id]
+    return MediaItem.Builder().setMediaId(id).setUri(uri)
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(names?.first).setArtist(names?.second).build()).build()
+}
+
+/** stands in for a host's song that is queued while the host is not connected; ids below zero mean "not on this phone" */
+fun remoteTrack(item: MediaItem) = Track(-1L - (item.mediaId.hashCode().toLong() and 0xffffffffL), item.mediaMetadata.title?.toString() ?: "?",
+    item.mediaMetadata.artist?.toString().orEmpty(), "", Uri.parse(item.mediaId))
+
 fun Track.item() = MediaItem.Builder().setMediaId(if (id < 0) uri.toString() else id.toString()).setUri(uri)
     .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).build()).build()

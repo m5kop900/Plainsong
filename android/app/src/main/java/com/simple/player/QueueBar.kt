@@ -23,7 +23,7 @@ fun QueueBar(player: Player, tracks: List<Track>) {
     var active by remember { mutableStateOf(p.getString("queueName", "Queue 1")!!) }
     var deleting by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
-    val byId = remember(tracks) { tracks.associateBy { it.id } }
+    val byId = remember(tracks) { tracks.associateBy { it.id.toString() } }
     val names = all.map { it.name }.let { if (active in it) it else listOf(active) + it }
 
     fun store(queues: List<SavedQueue>, name: String) {
@@ -31,13 +31,16 @@ fun QueueBar(player: Player, tracks: List<Track>) {
         active = name
         p.edit().putString("queues", encodeQueues(queues)).putString("queueName", name).apply()
     }
-    fun now() = SavedQueue(active, (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).mediaId.toLongOrNull() },
-        player.currentMediaItemIndex, player.currentPosition)
+    fun now(): SavedQueue {
+        val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
+        return SavedQueue(active, items.map { it.mediaId }, player.currentMediaItemIndex, player.currentPosition, remoteNames(items))
+    }
     fun load(queue: SavedQueue) {
-        val q = surviving(queue) { it in byId }
+        // a host's songs are kept even while disconnected
+        val q = surviving(queue) { isRemote(it) || it in byId }
         if (q.ids.isEmpty()) player.clearMediaItems()
         else {
-            player.setMediaItems(q.ids.map { byId.getValue(it).item() }, q.index, q.position)
+            player.setMediaItems(q.ids.map { byId[it]?.item() ?: savedItem(it, q.remote) }, q.index, q.position)
             player.prepare()
         }
     }

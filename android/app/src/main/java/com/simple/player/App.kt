@@ -102,7 +102,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     val fade = key(tab, album) { remember { Animatable(if (anim) 0f else 1f) } }
     LaunchedEffect(fade) { fade.animateTo(1f, tween(220)) }
     val byId = remember(tracks) { tracks.associateBy { it.id.toString() } }
-    val current = (player?.currentMediaItem?.mediaId ?: "").let { byId[it] ?: Remote.tracks[it] }
+    val current = player?.currentMediaItem?.let { item -> item.mediaId.let { id -> byId[id] ?: Remote.tracks[id] ?: if (isRemote(id)) remoteTrack(item) else null } }
 
     fun play(list: List<Track>, index: Int) {
         Diag.log("tap ${list.getOrNull(index)?.id} index $index of ${list.size}, player ${live?.let { "state ${it.playbackState} connected ${it.isConnected}" } ?: "not ready"}")
