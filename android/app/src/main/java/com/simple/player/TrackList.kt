@@ -66,12 +66,17 @@ fun savedItem(id: String, remote: Map<String, Pair<String, String>>): MediaItem 
     val uri = if (isRemote(id)) Uri.parse(id) else ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id.toLong())
     val names = remote[id]
     return MediaItem.Builder().setMediaId(id).setUri(uri)
-        .setMediaMetadata(MediaMetadata.Builder().setTitle(names?.first).setArtist(names?.second).build()).build()
+        .setMediaMetadata(MediaMetadata.Builder().setTitle(names?.first).setArtist(names?.second)
+            .setArtworkUri(if (isRemote(id)) Uri.parse(extraUrl(id, "cover")) else null).build()).build()
 }
 
 /** stands in for a host's song that is queued while the host is not connected; ids below zero mean "not on this phone" */
 fun remoteTrack(item: MediaItem) = Track(-1L - (item.mediaId.hashCode().toLong() and 0xffffffffL), item.mediaMetadata.title?.toString() ?: "?",
     item.mediaMetadata.artist?.toString().orEmpty(), "", Uri.parse(item.mediaId))
 
+/** the host's address for a song's "cover" or "lyrics", made from the address it streams from */
+fun extraUrl(track: String, kind: String) = track.replaceFirst("/api/track/", "/api/$kind/")
+
 fun Track.item() = MediaItem.Builder().setMediaId(if (id < 0) uri.toString() else id.toString()).setUri(uri)
-    .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist).build()).build()
+    .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(artist)
+        .setArtworkUri(if (id < 0) Uri.parse(extraUrl(uri.toString(), "cover")) else null).build()).build()

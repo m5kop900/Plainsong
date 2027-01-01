@@ -6,6 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.graphics.Bitmap
+import android.util.Size
+import androidx.compose.ui.graphics.asAndroidBitmap
+import java.io.ByteArrayOutputStream
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -47,7 +51,7 @@ class ShareService : Service() {
         val playlists = JSONArray()
         job.playlists.forEach { (name, ids) -> playlists.put(JSONObject().put("name", name).put("ids", JSONArray(ids.map { it.toString() }.filter { it in byId }))) }
         val info = JSONObject().put("app", "plainsong").put("v", 1).put("name", Build.MODEL).put("auth", job.password.isNotEmpty())
-        val share = ShareServer(info.toString(), JSONObject().put("tracks", list).put("playlists", playlists).toString(), job.password) { id ->
+        val share = ShareServer(info.toString(), JSONObject().put("tracks", list).put("playlists", playlists).toString(), job.password, { kind, id -> byId[id]?.let { extra(kind, it) } }) { id ->
             byId[id]?.let { t ->
                 runCatching {
                     val size = contentResolver.openFileDescriptor(t.uri, "r")!!.use { it.statSize }
@@ -66,6 +70,27 @@ class ShareService : Service() {
         }
         return START_NOT_STICKY
     }
+
+    /** a song's picture or lyrics for a connected device; null answers "not found" */
+    private fun extra(kind: String, t: Track): Shared? = runCatching {
+        val (bytes, mime) = when (kind) {
+            "cover" -> {
+                val picture = if (Build.VERSION.SDK_INT >= 29 && t.id !in TagJob.edited) contentResolver.loadThumbnail(t.uri, Size(768, 768), null)
+                    else embeddedCover(this, t.uri, 768)!!.asAndroidBitmap()
+                val out = ByteArrayOutputStream()
+                picture.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                out.toByteArray() to "image/jpeg"
+            }
+            "lyrics" -> {
+                // the same order as on this phone: the .lrc file, then the tag
+                val text = LrcFiles.read(this, t.path) ?: tagsOf(this, t).lyrics
+                if (text.isBlank()) return null
+                text.toByteArray() to "text/plain; charset=utf-8"
+            }
+            else -> return null
+        }
+        Shared(bytes.size.toLong(), mime) { bytes.inputStream() }
+    }.getOrNull()
 
     override fun onDestroy() {
         server?.stop()

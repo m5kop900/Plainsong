@@ -25,15 +25,34 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val covers = android.util.LruCache<Long, ImageBitmap>(80)
+private val covers = android.util.LruCache<String, ImageBitmap>(80)
 // songs already found to have no picture, so lists do not read them again
-private val bare = java.util.concurrent.ConcurrentHashMap<Long, Boolean>()
-fun forgetCover(id: Long) { covers.remove(id); bare.remove(id) }
+private val bare = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+fun forgetCover(id: Long) { covers.remove("$id"); bare.remove("$id") }
+// a host's ids start over on every connection, so its songs are known by address
+private val Track.coverKey get() = if (id < 0) uri.toString() else "$id"
 
 private fun loadCover(context: Context, track: Track, size: Int): ImageBitmap? = runCatching {
-    if (Build.VERSION.SDK_INT >= 29 && track.id !in TagJob.edited) context.contentResolver.loadThumbnail(track.uri, Size(size, size), null).asImageBitmap()
+    if (track.id < 0) hostCover(track.uri.toString(), size)
+    else if (Build.VERSION.SDK_INT >= 29 && track.id !in TagJob.edited) context.contentResolver.loadThumbnail(track.uri, Size(size, size), null).asImageBitmap()
     else embeddedCover(context, track.uri, size)
 }.getOrNull()
+/** the host's cover; a host without that address still has the picture inside the file, read only for the big one */
+private fun hostCover(track: String, size: Int): ImageBitmap? = runCatching {
+    val c = java.net.URL(extraUrl(track, "cover")).openConnection()
+    c.connectTimeout = 6000
+    c.readTimeout = 15000
+    decodeSampled(c.getInputStream().use { it.readBytes() }, size)?.asImageBitmap()
+}.getOrNull() ?: if (size <= 256) null else {
+    val reader = MediaMetadataRetriever()
+    try {
+        reader.setDataSource(track, emptyMap())
+        reader.embeddedPicture?.let { decodeSampled(it, size)?.asImageBitmap() }
+    } finally {
+        reader.release()
+    }
+}
+
 @Composable
 fun Btn(icon: ImageVector, label: String, on: Boolean = false, click: () -> Unit) {
     IconButton(click) { Icon(icon, label, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f)) }
@@ -43,13 +62,13 @@ fun Btn(icon: ImageVector, label: String, on: Boolean = false, click: () -> Unit
 fun Cover(track: Track, modifier: Modifier, size: Int = 256) {
     val context = LocalContext.current
     // only list thumbnails are cached; the big cover of the player is loaded when shown
-    val small = covers.get(track.id)
-    val image by produceState(small, track.id, size, TagJob.version) {
-        value = covers.get(track.id)
+    val small = covers.get(track.coverKey)
+    val image by produceState(small, track.coverKey, size, TagJob.version) {
+        value = covers.get(track.coverKey)
         if (value != null && size <= 256) return@produceState
         val loaded = withContext(Dispatchers.IO) { loadCover(context, track, size) }
         if (loaded != null) {
-            if (size <= 256) covers.put(track.id, loaded)
+            if (size <= 256) covers.put(track.coverKey, loaded)
             value = loaded
         }
     }
@@ -62,13 +81,13 @@ fun Cover(track: Track, modifier: Modifier, size: Int = 256) {
 @Composable
 fun Art(songs: List<Track>, name: String, modifier: Modifier) {
     val context = LocalContext.current
-    // one song of each album first, then others; a host's songs (negative ids) carry no picture
-    val tried = remember(songs) { (songs.distinctBy { it.album }.take(12) + songs.take(12)).distinct().take(12).filter { it.id >= 0 } }
+    // one song of each album first, then others
+    val tried = remember(songs) { (songs.distinctBy { it.album }.take(12) + songs.take(12)).distinct().take(12) }
     val pictures by produceState(emptyList<ImageBitmap>(), tried, TagJob.version) {
         val found = mutableListOf<ImageBitmap>()
         for (t in tried) {
-            val picture = covers.get(t.id) ?: if (bare.containsKey(t.id)) null else withContext(Dispatchers.IO) {
-                loadCover(context, t, 256).also { if (it == null) { bare.put(t.id, true) } else { covers.put(t.id, it) } }
+            val picture = covers.get(t.coverKey) ?: if (bare.containsKey(t.coverKey)) null else withContext(Dispatchers.IO) {
+                loadCover(context, t, 256).also { if (it == null) { if (t.id >= 0) bare.put(t.coverKey, true) } else { covers.put(t.coverKey, it) } }
             }
             if (picture != null && found.none { it.asAndroidBitmap().sameAs(picture.asAndroidBitmap()) }) found += picture
             if (found.size == 4) break

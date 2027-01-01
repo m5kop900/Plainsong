@@ -13,7 +13,8 @@ import kotlin.concurrent.thread
 class Shared(val size: Long, val mime: String, val open: () -> InputStream)
 
 /** tiny HTTP server for the share protocol; no Android classes, so it runs in unit tests */
-class ShareServer(private val info: String, private val library: String, private val password: String, private val file: (String) -> Shared?) {
+class ShareServer(private val info: String, private val library: String, private val password: String,
+    private val extra: (kind: String, id: String) -> Shared? = { _, _ -> null }, private val file: (String) -> Shared?) {
     private var server: ServerSocket? = null
     private val pool = Executors.newCachedThreadPool()
 
@@ -65,7 +66,8 @@ class ShareServer(private val info: String, private val library: String, private
             return json("401 Unauthorized", "{}")
         }
         if (path == "/api/library") return json("200 OK", library)
-        val shared = (if (path.startsWith("/api/track/")) file(path.removePrefix("/api/track/")) else null) ?: return json("404 Not Found", "{}")
+        val parts = path.removePrefix("/api/").split('/', limit = 2)
+        val shared = (if (parts.size < 2) null else if (parts[0] == "track") file(parts[1]) else extra(parts[0], parts[1])) ?: return json("404 Not Found", "{}")
         val range = Regex("bytes=(\\d*)-(\\d*)").matchEntire(headers["range"] ?: "")?.destructured
         var from = 0L
         var to = shared.size - 1

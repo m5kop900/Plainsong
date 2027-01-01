@@ -229,7 +229,7 @@ private fun Library(query: String, play: (List<Track>, Int) -> Unit, queue: (Lis
         }
         else items(subfolders) { f ->
             val count = below.count { val at = Remote.folders[it.id].orEmpty(); at == f || at.startsWith("$f/") }
-            ArtLine(emptyList(), f.substringAfterLast('/'), "${f.substringAfterLast('/')} ($count)") { hostDir = f }
+            ArtLine(below.filter { val at = Remote.folders[it.id].orEmpty(); at == f || at.startsWith("$f/") }, f.substringAfterLast('/'), "${f.substringAfterLast('/')} ($count)") { hostDir = f }
         }
         if (!listing) itemsIndexed(songs) { i, t ->
             Line(t, t.title, t.artist, actions = { Btn(Icons.Outlined.Download, tr("Download")) { download(listOf(t)) } }) { play(songs, i) }
