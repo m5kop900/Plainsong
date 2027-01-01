@@ -41,6 +41,7 @@ class ShareService : Service() {
         val byId = job.tracks.associateBy { it.id.toString() }
         job.tracks.forEach { t ->
             list.put(JSONObject().put("id", t.id.toString()).put("title", t.title).put("artist", t.artist).put("album", t.album)
+                .put("folder", t.path.substringAfter(':').substringBeforeLast('/', ""))
                 .put("ext", t.path.substringAfterLast('.', "mp3").lowercase()).put("duration", t.duration / 1000.0))
         }
         val playlists = JSONArray()

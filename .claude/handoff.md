@@ -1,4 +1,7 @@
-# Handoff (v0.23)
+# Handoff (v0.24)
+
+## v0.24
+The library answer carries each track's `folder`; the connected page browses folders.
 
 ## v0.23
 Connected page redesigned like Home (kinds, action bar, rows with covers); new connect form. Not seen on a device.

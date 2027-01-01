@@ -44,6 +44,8 @@ object Remote {
     var list by mutableStateOf(emptyList<Track>())
     var playlists by mutableStateOf(emptyMap<String, List<Track>>())
     var name by mutableStateOf("")
+    var folders = emptyMap<Long, String>() // track id to its folder on the host, "" at the top
+        private set
     private var ext = emptyMap<String, String>()
 
     fun connect(address: String, password: String) {
@@ -69,6 +71,7 @@ object Remote {
         val json = library.getJSONArray("tracks")
         val found = LinkedHashMap<String, Track>()
         val types = HashMap<String, String>()
+        val where = HashMap<Long, String>()
         for (i in 0 until json.length()) {
             val t = json.getJSONObject(i)
             val id = t.getString("id")
@@ -76,6 +79,7 @@ object Remote {
             // negative ids never collide with MediaStore ids
             found[id] = Track(-1L - i, t.optString("title", "?"), t.optString("artist"), t.optString("album"), Uri.parse(url),
                 duration = (t.optDouble("duration", 0.0) * 1000).toLong())
+            where[-1L - i] = t.optString("folder").trim('/')
             types[url] = t.optString("ext", "mp3").filter { it.isLetterOrDigit() }.take(5)
         }
         val lists = library.getJSONArray("playlists")
@@ -87,6 +91,7 @@ object Remote {
         list = found.values.toList()
         tracks = list.associateBy { it.uri.toString() }
         ext = types
+        folders = where
         name = info.optString("name", "Host")
     }
 
@@ -180,28 +185,37 @@ private fun Library(play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boole
     var kind by remember { mutableStateOf("Albums") }
     var opened by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    var dir by remember { mutableStateOf("") }
     val albums = remember(Remote.list) { Remote.list.groupBy { it.album }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
     val groups: Map<String, List<Track>> = if (kind == "Playlists") Remote.playlists.filterValues { it.isNotEmpty() } else albums
     val inside = opened?.let { groups[it] }
-    val songs = remember(Remote.list, kind, opened, query) {
-        (inside ?: Remote.list).filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) }
+    // everything below the open folder, the folders right under it, and the songs lying in it
+    val browsing = kind == "Folders" && inside == null
+    val below = if (!browsing || dir.isEmpty()) Remote.list else Remote.list.filter { val f = Remote.folders[it.id].orEmpty(); f == dir || f.startsWith("$dir/") }
+    val prefix = if (dir.isEmpty()) "" else "$dir/"
+    val subfolders = if (!browsing || query.isNotBlank()) emptyList() else below.map { Remote.folders[it.id].orEmpty() }
+        .filter { it != dir && it.isNotEmpty() }.map { prefix + it.removePrefix(prefix).substringBefore('/') }.distinct().sorted()
+    val songs = remember(Remote.list, kind, opened, query, dir) {
+        (inside ?: if (browsing && query.isBlank()) below.filter { Remote.folders[it.id].orEmpty() == dir } else below).filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) }
     }
-    val listing = inside == null && kind != "Songs" && query.isBlank()
-    BackHandler(inside != null) { opened = null }
+    val listing = inside == null && (kind == "Albums" || kind == "Playlists") && query.isBlank()
+    val deep = inside != null || (browsing && dir.isNotEmpty())
+    fun up() { if (inside != null) opened = null else dir = dir.substringBeforeLast('/', "") }
+    BackHandler(deep) { up() }
 
     Row(Modifier.padding(16.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (inside != null) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { opened = null }
+        if (deep) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { up() }
         Column(Modifier.weight(1f)) {
-            Text(opened ?: Remote.name, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(tr("%s tracks", (inside ?: Remote.list).size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(opened ?: if (browsing && dir.isNotEmpty()) dir.substringAfterLast('/') else Remote.name, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(tr("%s tracks", (inside ?: below).size), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         TextButton({ Remote.disconnect() }) { Text(tr("Disconnect")) }
     }
     OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, placeholder = { Text(tr("Search this host")) })
     if (inside == null) Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-        listOf("Albums", "Playlists", "Songs").forEach { k -> FilterChip(kind == k, { kind = k }, { Text(tr(k)) }) }
+        listOf("Albums", "Folders", "Playlists", "Songs").forEach { k -> FilterChip(kind == k, { kind = k; dir = "" }, { Text(tr(k)) }) }
     }
-    val target = if (listing) Remote.list else songs
+    val target = if (listing) Remote.list else if (browsing && query.isBlank()) below else songs
     ActionBar(listOf(
         Action(Icons.Outlined.Shuffle, tr("Shuffle"), target.isNotEmpty()) { play(target.shuffled(), 0) },
         Action(Icons.Outlined.SkipNext, tr("Play next"), target.isNotEmpty()) { queue(target, true) },
@@ -213,7 +227,11 @@ private fun Library(play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boole
             val inGroup = groups.getValue(name)
             Line(inGroup.first(), name, tr("%s tracks", inGroup.size)) { opened = name }
         }
-        else itemsIndexed(songs) { i, t ->
+        else items(subfolders) { f ->
+            val count = below.count { val at = Remote.folders[it.id].orEmpty(); at == f || at.startsWith("$f/") }
+            FolderLine("${f.substringAfterLast('/')} ($count)", Icons.Outlined.Folder) { dir = f }
+        }
+        if (!listing) itemsIndexed(songs) { i, t ->
             Line(t, t.title, t.artist, actions = { Btn(Icons.Outlined.Download, tr("Download")) { download(listOf(t)) } }) { play(songs, i) }
         }
     }
