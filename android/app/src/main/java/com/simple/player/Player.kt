@@ -1,6 +1,8 @@
 package com.simple.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -79,7 +81,7 @@ fun PlayerScreen(
             Text(clock(at.toLong()), fontSize = 12.sp, color = colors.onSurfaceVariant)
             Text(clock(length.coerceAtLeast(0)), fontSize = 12.sp, color = colors.onSurfaceVariant)
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Control(Icons.Outlined.Shuffle, tr("Shuffle"), shuffle) { player.shuffleModeEnabled = !shuffle }
             Control(Icons.Outlined.SkipPrevious, tr("Previous"), size = 36) { player.seekToPrevious() }
             FilledIconButton({ if (playing) player.pause() else { player.prepare(); player.play() } }, Modifier.size(72.dp)) {
@@ -96,8 +98,13 @@ fun PlayerScreen(
         }
         }
         }
-        FilterChip(lyrics, toggleLyrics, { Text(tr("Lyrics")) }, Modifier.padding(bottom = 16.dp),
-            leadingIcon = { Icon(Icons.Outlined.Lyrics, null, Modifier.size(18.dp)) }, shape = CircleShape)
+        VolumeBar()
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp).horizontalScroll(rememberScrollState()),
+            Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+            FilterChip(lyrics, toggleLyrics, { Text(tr("Lyrics")) },
+                leadingIcon = { Icon(Icons.Outlined.Lyrics, null, Modifier.size(18.dp)) }, shape = CircleShape)
+            SoundChips()
+        }
     }
 }
 

@@ -1,4 +1,8 @@
-# Handoff (v0.25)
+# Handoff (v0.26)
+
+## v0.26
+Full screen player has volume, output device and ReplayGain (`Sound.kt`, `ReplayGain.kt`). ReplayGain only
+turns songs down. Not compiled or tested on a device.
 
 ## v0.25
 Settings centred. Albums, folders, playlists and share picker rows show artwork (`Art`: 1-4 covers, else first

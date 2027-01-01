@@ -16,6 +16,10 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.extractor.metadata.id3.InternalFrame
+import androidx.media3.extractor.metadata.id3.TextInformationFrame
+import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.MediaSession
@@ -45,7 +49,9 @@ class PlaybackService : MediaSessionService() {
         override fun onChange(selfChange: Boolean) = checkVolume()
     }
     private val devices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = route()
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
+            route()
             val headphones = added.any { it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
             if (headphones && unplugPause && prefs(this@PlaybackService).getBoolean("headset", false)) player.play()
         }
@@ -54,6 +60,28 @@ class PlaybackService : MediaSessionService() {
         if (key == "silence" || key == "sleepAt") apply()
         if (key == "eqOn" || key == "eqBands" || key == "eqPreamp" || key == "eqBass") effects?.apply()
         if (key == "fav") { buttons(); Widget.update(this) }
+        if (key == "output") route()
+        if (key == "replayGain") replayGain()
+    }
+
+    /** the chosen output while it is connected, otherwise wherever Android sends music */
+    private fun route() {
+        val wanted = prefs(this).getString("output", "")!!
+        player.setPreferredAudioDevice(outputDevices(audio).firstOrNull { outputKey(it) == wanted })
+    }
+
+    private fun replayGain() {
+        val tags = HashMap<String, String>()
+        for (group in player.currentTracks.groups) for (i in 0 until group.length) {
+            if (!group.isTrackSelected(i)) continue
+            val metadata = group.getTrackFormat(i).metadata ?: continue
+            for (j in 0 until metadata.length()) when (val e = metadata.get(j)) {
+                is TextInformationFrame -> e.description?.let { tags[it.lowercase()] = e.values.first() } // MP3
+                is InternalFrame -> tags[e.description.lowercase()] = e.text // M4A
+                is VorbisComment -> tags[e.key.lowercase()] = e.value // FLAC, Ogg, Opus
+            }
+        }
+        player.volume = replayVolume(tags, prefs(this).getString("replayGain", "off")!!)
     }
 
     private fun button(action: String, name: String, icon: Int) = CommandButton.Builder()
@@ -178,6 +206,7 @@ class PlaybackService : MediaSessionService() {
         player.shuffleModeEnabled = prefs(this).getBoolean("shuffle", false)
         restore()
         player.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) = replayGain()
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 unplugPause = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
                 if (playWhenReady) mutedPause = false
@@ -195,6 +224,7 @@ class PlaybackService : MediaSessionService() {
         audio.registerAudioDeviceCallback(devices, handler)
         prefs(this).registerOnSharedPreferenceChangeListener(changes)
         apply()
+        route()
         player.addListener(object : Player.Listener {
             // keep the place after seeking while paused
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) = save()
