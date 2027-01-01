@@ -4,3 +4,8 @@ android/app/build/
 android/local.properties
 *.apk
 *.jks
+shared/build/
+.kotlin/
+android/.kotlin/
+iosApp/*.xcodeproj/
+iosApp/Generated/

@@ -1,0 +1,28 @@
+# XcodeGen makes Plainsong.xcodeproj from this file in CI
+name: Plainsong
+options:
+  deploymentTarget: { iOS: "16.0" }
+targets:
+  Plainsong:
+    type: application
+    platform: iOS
+    sources: [Plainsong]
+    dependencies:
+      - framework: ../shared/build/bin/iosArm64/releaseFramework/Shared.framework
+        embed: false
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleShortVersionString: "0.31"
+        CFBundleVersion: "31"
+        UILaunchScreen: {}
+        # Compose Multiplatform stops at start without this key
+        CADisableMinimumFrameDurationOnPhone: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.plainsong.player
+        TARGETED_DEVICE_FAMILY: "1"
+schemes:
+  Plainsong:
+    build: { targets: { Plainsong: all } }

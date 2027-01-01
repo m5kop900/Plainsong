@@ -1,6 +1,9 @@
 package com.simple.player
 
-// ReplayGain arithmetic with no Android classes, so it can be unit tested.
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+// ReplayGain arithmetic in common code, so it can be unit tested.
 
 /** how many dB a file's ReplayGain tags (name to value) ask for; [mode] is "track" or "album", 0 without tags */
 fun replayDb(tags: Map<String, String>, mode: String): Float {
@@ -13,7 +16,7 @@ fun replayDb(tags: Map<String, String>, mode: String): Float {
 }
 
 /** loud songs are turned down with the player's volume */
-fun replayVolume(db: Float): Float = Math.pow(10.0, minOf(db, 0f) / 20.0).toFloat()
+fun replayVolume(db: Float): Float = 10.0.pow(minOf(db, 0f) / 20.0).toFloat()
 
 /** quiet songs are turned up with the loudness enhancer, which takes millibels and limits instead of clipping */
-fun replayBoost(db: Float): Int = Math.round(maxOf(db, 0f) * 100)
+fun replayBoost(db: Float): Int = (maxOf(db, 0f) * 100).roundToInt()

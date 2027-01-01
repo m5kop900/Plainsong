@@ -1,4 +1,12 @@
-# Handoff (v0.30)
+# Handoff (v0.31, branch `ios`)
+
+## v0.31: iOS port, phase 1
+Gradle root stays `android/`; new `shared/` module (KMP + Compose Multiplatform) and `iosApp/` (XcodeGen).
+`ReplayGain.kt`, `EqMath.kt` and the colors moved to `shared/commonMain`. CI builds the APK and an unsigned IPA.
+Kotlin 2.4.21, CMP 1.11.1 (material3 1.9.0), AGP 8.13.2, Gradle 8.14.5, compileSdk 36, Xcode 26.4.1.
+CMP 1.12 needs AGP 9 and compileSdk 37: a separate step, do not bump casually.
+Android Compose goes from 1.7 to 1.11 with this: check the screens on a device.
+Nothing compiled or tested, Android or iOS. Next: read the CI log, then phase 2. Plan: `.claude/ios-plan.md`.
 
 ## v0.30
 A host's songs now stay in queues across queue switches and restarts (saved by address with title and artist).

@@ -13,7 +13,7 @@ Based on the design of [simpel-musicplayer](https://github.com/zen-ith4/simpel-m
 - Black and white theme, light and dark
 
 ## Get the APK
-**Actions → Android APK →** latest successful run **→** `plainsong-apk`.
+**Actions → Build APK and IPA →** latest successful run **→** `plainsong-apk`.
 Updates install over each other when the repository has the `SIGNING_KEY` (base64 keystore, alias `plainsong`) and `SIGNING_PASSWORD` secrets. Without them CI signs with a temporary debug key.
 
-Build locally (Android SDK, JDK 17, Gradle 8.10.2): `gradle -p android assembleRelease`
+Build locally (Android SDK, JDK 17, Gradle 8.14.5): `gradle -p android assembleRelease`

@@ -1,6 +1,6 @@
 # Agent guide
 
-Plainsong is an **Android-only** local music player. The desktop (Electron/Tauri/web) code was removed; do not bring it back.
+Plainsong is a local music player for Android, being ported to iOS on branch `ios` (see `ios-plan.md`). Shared code is in `shared/`, the iOS shell in `iosApp/`. The desktop (Electron/Tauri/web) code was removed; do not bring it back.
 
 ## Layout
 All Kotlin is in `android/app/src/main/java/com/simple/player/` (package `com.simple.player`, applicationId `com.plainsong.player`).
