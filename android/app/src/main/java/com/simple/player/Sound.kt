@@ -104,15 +104,18 @@ fun SoundChips() {
         onDispose { audio.unregisterAudioDeviceCallback(callback) }
     }
     var output by remember { mutableStateOf(p.getString("output", "")!!) }
-    var gain by remember { mutableStateOf(p.getString("replayGain", "off")!!) }
+    var gain by remember { mutableStateOf(p.getString("replayGain", "track")!!) }
     var sheet by remember { mutableStateOf("") }
     val chosen = devices.firstOrNull { outputKey(it) == output }
-    val modes = listOf("off" to tr("Off"), "track" to tr("Track"), "album" to tr("Album"))
+    val modes = listOf("track" to tr("Track"), "album" to tr("Album"))
+    // hidden unless switched on in Settings
+    val enabled = remember { p.getBoolean("rgOn", false) }
 
     FilterChip(chosen != null, { sheet = "output" }, { Text(chosen?.let { outputName(it) } ?: tr("Automatic"), Modifier.widthIn(max = 110.dp), maxLines = 1) },
         leadingIcon = { Icon(Icons.Outlined.Speaker, tr("Output"), Modifier.size(18.dp)) }, shape = CircleShape)
-    FilterChip(gain != "off", { sheet = "gain" }, { Text(if (gain == "off") "RG" else "RG: ${modes.first { it.first == gain }.second}") },
-        leadingIcon = { Icon(Icons.Outlined.GraphicEq, tr("Replay gain"), Modifier.size(18.dp)) }, shape = CircleShape)
+    if (enabled) IconButton({ sheet = "gain" }) {
+        Icon(Icons.Outlined.GraphicEq, tr("Replay gain"), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 
     if (sheet.isNotEmpty()) ModalBottomSheet({ sheet = "" }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
@@ -124,7 +127,7 @@ fun SoundChips() {
                 }
             } else {
                 modes.forEach { (value, name) -> Pick(name, gain == value) { gain = value; p.edit().putString("replayGain", value).apply(); sheet = "" } }
-                Text(tr("Evens out loud songs using the ReplayGain tags in your files. Songs without tags are not changed."),
+                Text(tr("Turns loud songs down and quiet songs up, using the ReplayGain tags in your files. Songs without tags are not changed."),
                     Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

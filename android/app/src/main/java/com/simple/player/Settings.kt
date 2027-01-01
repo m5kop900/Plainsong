@@ -49,6 +49,7 @@ fun Settings(player: Player?, count: Int, theme: String, onTheme: (String) -> Un
         Toggle(tr("Pause at zero volume"), "zero", true)
         Toggle(tr("Resume when headphones reconnect"), "headset", false)
         Toggle(tr("Skip silence"), "silence", false)
+        Toggle(tr("Replay gain"), "rgOn", false)
         Toggle(tr("Hide clips under 30 seconds"), "hideShort", false) { rescan() }
         Choice("زبان / Language", listOf("system" to tr("System"), "en" to "English", "fa" to "فارسی"), p.getString("lang", "system")!!) {
             p.edit().putString("lang", it).apply()

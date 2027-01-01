@@ -11,6 +11,22 @@ class Effects(private val context: Context, private val session: Int) {
     private var bass: BassBoost? = null
     private var loudness: LoudnessEnhancer? = null
 
+    /** extra millibels for a quiet song (ReplayGain), on with or without the equalizer */
+    var boost = 0
+        set(value) { field = value; loud() }
+
+    /** the loudness enhancer carries both the equalizer's preamp boost and ReplayGain's */
+    private fun loud() {
+        val p = prefs(context)
+        val gain = boost + if (p.getBoolean("eqOn", false)) maxOf(p.getInt("eqPreamp", 0), 0) else 0
+        runCatching {
+            if (gain == 0 && loudness == null) return
+            val l = loudness ?: LoudnessEnhancer(session).also { loudness = it }
+            l.setTargetGain(gain)
+            l.setEnabled(gain > 0)
+        }.onFailure { Diag.log("loudness failed: ${it.message}") }
+    }
+
     /** tells the settings page which bands this phone has */
     fun describe() {
         runCatching {
@@ -27,7 +43,8 @@ class Effects(private val context: Context, private val session: Int) {
 
     fun apply() {
         val p = prefs(context)
-        if (!p.getBoolean("eqOn", false)) return release()
+        loud()
+        if (!p.getBoolean("eqOn", false)) return releaseEqualizer()
         runCatching {
             val e = equalizer ?: Equalizer(0, session).also { equalizer = it }
             val levels = p.getString("eqBands", "")!!.split(",").mapNotNull { it.toIntOrNull() }
@@ -44,19 +61,17 @@ class Effects(private val context: Context, private val session: Int) {
             b.setStrength(p.getInt("eqBass", 0).toShort())
             b.setEnabled(p.getInt("eqBass", 0) > 0)
         }.onFailure { Diag.log("bass boost failed: ${it.message}") }
-        runCatching {
-            val l = loudness ?: LoudnessEnhancer(session).also { loudness = it }
-            val gain = maxOf(p.getInt("eqPreamp", 0), 0)
-            l.setTargetGain(gain)
-            l.setEnabled(gain > 0)
-        }.onFailure { Diag.log("preamp failed: ${it.message}") }
     }
 
     fun release() {
-        runCatching { bass?.release() }
+        releaseEqualizer()
         runCatching { loudness?.release() }
-        bass = null
         loudness = null
+    }
+
+    private fun releaseEqualizer() {
+        runCatching { bass?.release() }
+        bass = null
         runCatching { equalizer?.release() }
         equalizer = null
     }

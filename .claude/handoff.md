@@ -1,8 +1,11 @@
-# Handoff (v0.26)
+# Handoff (v0.27)
+
+## v0.27
+ReplayGain is off by default (Settings switch, `rgOn`); when on, the player shows a small button for Track/Album.
+It now turns quiet songs up too (LoudnessEnhancer). Not compiled or tested on a device.
 
 ## v0.26
-Full screen player has volume, output device and ReplayGain (`Sound.kt`, `ReplayGain.kt`). ReplayGain only
-turns songs down. Not compiled or tested on a device.
+Full screen player has volume, output device and ReplayGain (`Sound.kt`, `ReplayGain.kt`). Not compiled or tested on a device.
 
 ## v0.25
 Settings centred. Albums, folders, playlists and share picker rows show artwork (`Art`: 1-4 covers, else first

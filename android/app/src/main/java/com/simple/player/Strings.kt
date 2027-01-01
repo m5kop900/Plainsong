@@ -188,7 +188,7 @@ val persian: Map<String, String> = mapOf(
     "Stay" to "ماندن",
     "Sync" to "همگام‌سازی",
     "Automatic" to "خودکار",
-    "Evens out loud songs using the ReplayGain tags in your files. Songs without tags are not changed." to "آهنگ‌های بلند را با تگ‌های ReplayGain فایل‌ها هم‌سطح می‌کند. آهنگ بدون تگ تغییری نمی‌کند.",
+    "Turns loud songs down and quiet songs up, using the ReplayGain tags in your files. Songs without tags are not changed." to "با تگ‌های ReplayGain فایل‌ها، آهنگ بلند را آرام‌تر و آهنگ آرام را بلندتر می‌کند. آهنگ بدون تگ تغییری نمی‌کند.",
     "Output" to "خروجی صدا",
     "Phone speaker" to "بلندگوی گوشی",
     "Replay gain" to "ریپلی گین",

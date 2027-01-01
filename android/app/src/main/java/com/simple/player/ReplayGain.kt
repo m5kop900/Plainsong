@@ -2,14 +2,18 @@ package com.simple.player
 
 // ReplayGain arithmetic with no Android classes, so it can be unit tested.
 
-/** the player volume for a file's ReplayGain tags (name to value); [mode] is "off", "track" or "album".
- *  Only ever turns a song down: the player cannot go above full volume. */
-fun replayVolume(tags: Map<String, String>, mode: String): Float {
-    if (mode == "off") return 1f
+/** how many dB a file's ReplayGain tags (name to value) ask for; [mode] is "track" or "album", 0 without tags */
+fun replayDb(tags: Map<String, String>, mode: String): Float {
     val found = tags.mapKeys { it.key.lowercase() }
     fun number(key: String) = found[key]?.trim()?.removeSuffix("dB")?.removeSuffix("db")?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() }
     // Opus files store 1/256 dB against a level 5 dB lower than ReplayGain's
     fun gain(kind: String) = number("replaygain_${kind}_gain") ?: number("r128_${kind}_gain")?.let { it / 256f + 5f }
-    val db = (if (mode == "album") gain("album") ?: gain("track") else gain("track") ?: gain("album")) ?: return 1f
-    return Math.pow(10.0, db / 20.0).toFloat().coerceIn(0f, 1f)
+    val db = (if (mode == "album") gain("album") ?: gain("track") else gain("track") ?: gain("album")) ?: return 0f
+    return db.coerceIn(-30f, 15f)
 }
+
+/** loud songs are turned down with the player's volume */
+fun replayVolume(db: Float): Float = Math.pow(10.0, minOf(db, 0f) / 20.0).toFloat()
+
+/** quiet songs are turned up with the loudness enhancer, which takes millibels and limits instead of clipping */
+fun replayBoost(db: Float): Int = Math.round(maxOf(db, 0f) * 100)

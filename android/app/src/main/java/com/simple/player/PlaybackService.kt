@@ -61,7 +61,7 @@ class PlaybackService : MediaSessionService() {
         if (key == "eqOn" || key == "eqBands" || key == "eqPreamp" || key == "eqBass") effects?.apply()
         if (key == "fav") { buttons(); Widget.update(this) }
         if (key == "output") route()
-        if (key == "replayGain") replayGain()
+        if (key == "replayGain" || key == "rgOn") replayGain()
     }
 
     /** the chosen output while it is connected, otherwise wherever Android sends music */
@@ -81,7 +81,10 @@ class PlaybackService : MediaSessionService() {
                 is VorbisComment -> tags[e.key.lowercase()] = e.value // FLAC, Ogg, Opus
             }
         }
-        player.volume = replayVolume(tags, prefs(this).getString("replayGain", "off")!!)
+        val p = prefs(this)
+        val db = if (p.getBoolean("rgOn", false)) replayDb(tags, p.getString("replayGain", "track")!!) else 0f
+        player.volume = replayVolume(db)
+        effects?.boost = replayBoost(db)
     }
 
     private fun button(action: String, name: String, icon: Int) = CommandButton.Builder()
