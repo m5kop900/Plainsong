@@ -1,4 +1,8 @@
-# Handoff (v0.27)
+# Handoff (v0.28)
+
+## v0.28
+Notification clock and seek bar are re-sent after jumps and every 5 s (`sync` in `PlaybackService.kt`), for a
+reported mismatch. Cause read from Media3 1.5.1 sources, not reproduced. Not compiled or tested on a device.
 
 ## v0.27
 ReplayGain is off by default (Settings switch, `rgOn`); when on, the player shows a small button for Track/Album.

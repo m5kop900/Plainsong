@@ -179,6 +179,18 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /** Media3 leaves the notification's clock alone after a seek or a repeat, and some phones keep an old seek bar:
+     *  send both the position again, after a jump and every few seconds while the screen is on */
+    private val sync = object : Runnable {
+        override fun run() {
+            if (getSystemService(android.os.PowerManager::class.java).isInteractive) {
+                buttons() // setting the buttons also publishes the playback state, position included
+                session?.let { onUpdateNotification(it, player.playWhenReady) }
+            }
+            if (player.isPlaying) handler.postDelayed(this, 5000)
+        }
+    }
+
     private fun restore() {
         val p = prefs(this)
         val items = p.getString("queue", "")!!.split(",").mapNotNull { it.toLongOrNull() }.map {
@@ -236,6 +248,11 @@ class PlaybackService : MediaSessionService() {
                 Widget.save(this@PlaybackService, p)
                 handler.removeCallbacks(progress)
                 if (p.isPlaying) handler.postDelayed(progress, 1000)
+                if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_POSITION_DISCONTINUITY)) {
+                    // a short wait, so that the new position has reached the notification's controller
+                    handler.removeCallbacks(sync)
+                    handler.postDelayed(sync, 300)
+                }
             }
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                 saveQueue()
@@ -270,6 +287,7 @@ class PlaybackService : MediaSessionService() {
         save()
         handler.removeCallbacks(sleep)
         handler.removeCallbacks(progress)
+        handler.removeCallbacks(sync)
         contentResolver.unregisterContentObserver(volume)
         audio.unregisterAudioDeviceCallback(devices)
         prefs(this).unregisterOnSharedPreferenceChangeListener(changes)
