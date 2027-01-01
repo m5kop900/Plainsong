@@ -225,11 +225,11 @@ private fun Library(play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boole
     LazyColumn {
         if (listing) items(groups.keys.toList()) { name ->
             val inGroup = groups.getValue(name)
-            Line(inGroup.first(), name, tr("%s tracks", inGroup.size)) { opened = name }
+            ArtLine(inGroup, name, "$name\n${tr("%s tracks", inGroup.size)}") { opened = name }
         }
         else items(subfolders) { f ->
             val count = below.count { val at = Remote.folders[it.id].orEmpty(); at == f || at.startsWith("$f/") }
-            FolderLine("${f.substringAfterLast('/')} ($count)", Icons.Outlined.Folder) { dir = f }
+            ArtLine(emptyList(), f.substringAfterLast('/'), "${f.substringAfterLast('/')} ($count)") { dir = f }
         }
         if (!listing) itemsIndexed(songs) { i, t ->
             Line(t, t.title, t.artist, actions = { Btn(Icons.Outlined.Download, tr("Download")) { download(listOf(t)) } }) { play(songs, i) }
@@ -263,6 +263,8 @@ private fun HostPage(tracks: List<Track>, playlists: Map<String, List<Long>>) {
         out
     }
     val byAlbum = remember(tracks) { tracks.groupBy { it.album } }
+    val byId = remember(tracks) { tracks.associateBy { it.id } }
+    val small = Modifier.size(40.dp)
     fun <T> Set<T>.flip(x: T) = if (x in this) this - x else this + x
     val chosen = if (all) tracks else {
         val ids = songs + lists.flatMap { playlists[it].orEmpty() } + folders.flatMap { byFolder[it].orEmpty() }.map { it.id }
@@ -287,7 +289,7 @@ private fun HostPage(tracks: List<Track>, playlists: Map<String, List<Long>>) {
             }
         }
         if (!running) {
-            item { Choice(tr("Whole library"), all) { all = !all } }
+            item { Choice(tr("Whole library"), all, { all = !all }) }
             if (!all) {
                 item {
                     FlowRow(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
@@ -300,21 +302,23 @@ private fun HostPage(tracks: List<Track>, playlists: Map<String, List<Long>>) {
                     }
                 }
                 item { OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 8.dp), singleLine = true, placeholder = { Text(tr("Find by name")) }) }
-                if ("Playlists" in shown) items(playlists.keys.filter { it.contains(query, true) }) { Choice(tr("Playlist: %s", it), it in lists) { lists = lists.flip(it) } }
+                if ("Playlists" in shown) items(playlists.keys.filter { it.contains(query, true) }) { Choice(tr("Playlist: %s", it), it in lists, { lists = lists.flip(it) }) { PlaylistArt(playlists[it].orEmpty().mapNotNull { id -> byId[id] }, it, small) } }
                 if ("Folders" in shown) items(byFolder.keys.filter { it.substringAfter(':').contains(query, true) }) {
-                    Choice(tr("Folder: %s", "${it.substringAfter(':').trimEnd('/')} (${byFolder[it]!!.size})"), it in folders) { folders = folders.flip(it) }
+                    val name = it.substringAfter(':').trimEnd('/')
+                    Choice(tr("Folder: %s", "$name (${byFolder[it]!!.size})"), it in folders, { folders = folders.flip(it) }) { Art(byFolder[it]!!, name.substringAfterLast('/'), small) }
                 }
-                if ("Albums" in shown) items(byAlbum.keys.filter { it.contains(query, true) }) { Choice(tr("Album: %s", it), it in albums) { albums = albums.flip(it) } }
-                if ("Songs" in shown) items(tracks.filter { it.title.contains(query, true) }, key = { it.id }) { Choice(it.title, it.id in songs) { songs = songs.flip(it.id) } }
+                if ("Albums" in shown) items(byAlbum.keys.filter { it.contains(query, true) }) { Choice(tr("Album: %s", it), it in albums, { albums = albums.flip(it) }) { Art(byAlbum[it].orEmpty(), it, small) } }
+                if ("Songs" in shown) items(tracks.filter { it.title.contains(query, true) }, key = { it.id }) { Choice(it.title, it.id in songs, { songs = songs.flip(it.id) }) { Cover(it, small) } }
             }
         }
     }
 }
 
 @Composable
-private fun Choice(name: String, on: Boolean, flip: () -> Unit) {
+private fun Choice(name: String, on: Boolean, flip: () -> Unit, art: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().clickable(onClick = flip).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(on, { flip() })
-        Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        art()
+        Text(name, Modifier.padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -38,8 +39,8 @@ fun Settings(player: Player?, count: Int, theme: String, onTheme: (String) -> Un
             choose(DocumentsContract.getTreeDocumentId(uri))
         }
     }
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(tr("Music folder: %s", if (folder.isEmpty()) tr("whole phone") else folder.substringAfter(':').ifEmpty { tr("storage root") }))
+    Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        Text(tr("Music folder: %s", if (folder.isEmpty()) tr("whole phone") else folder.substringAfter(':').ifEmpty { tr("storage root") }), textAlign = TextAlign.Center)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ tree.launch(null) }) { Text(tr("Choose folder")) }
             if (folder.isNotEmpty()) TextButton({ choose("") }) { Text(tr("Use whole phone")) }
@@ -109,7 +110,7 @@ private fun Toggle(label: String, key: String, default: Boolean, changed: (Boole
 
 @Composable
 private fun <T> Choice(label: String, options: List<Pair<T, String>>, selected: T, pick: (T) -> Unit) {
-    Column {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEach { (v, name) -> FilterChip(v == selected, { pick(v) }, { Text(name) }) }

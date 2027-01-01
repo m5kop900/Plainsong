@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -25,7 +26,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private val covers = android.util.LruCache<Long, ImageBitmap>(80)
-fun forgetCover(id: Long) { covers.remove(id) }
+// songs already found to have no picture, so lists do not read them again
+private val bare = java.util.concurrent.ConcurrentHashMap<Long, Boolean>()
+fun forgetCover(id: Long) { covers.remove(id); bare.remove(id) }
+
+private fun loadCover(context: Context, track: Track, size: Int): ImageBitmap? = runCatching {
+    if (Build.VERSION.SDK_INT >= 29 && track.id !in TagJob.edited) context.contentResolver.loadThumbnail(track.uri, Size(size, size), null).asImageBitmap()
+    else embeddedCover(context, track.uri, size)
+}.getOrNull()
 @Composable
 fun Btn(icon: ImageVector, label: String, on: Boolean = false, click: () -> Unit) {
     IconButton(click) { Icon(icon, label, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.4f)) }
@@ -39,19 +47,60 @@ fun Cover(track: Track, modifier: Modifier, size: Int = 256) {
     val image by produceState(small, track.id, size, TagJob.version) {
         value = covers.get(track.id)
         if (value != null && size <= 256) return@produceState
-        val loaded = withContext(Dispatchers.IO) {
-            runCatching {
-                if (Build.VERSION.SDK_INT >= 29 && track.id !in TagJob.edited) context.contentResolver.loadThumbnail(track.uri, Size(size, size), null).asImageBitmap()
-                else embeddedCover(context, track.uri, size)
-            }.getOrNull()
-        }
+        val loaded = withContext(Dispatchers.IO) { loadCover(context, track, size) }
         if (loaded != null) {
             if (size <= 256) covers.put(track.id, loaded)
             value = loaded
         }
     }
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), Alignment.Center) {
-        image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Text(track.album.take(1), fontFamily = Serif, fontSize = if (size > 256) 96.sp else 22.sp)
+        image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } ?: Text(track.title.take(1).uppercase(), fontFamily = Serif, fontSize = if (size > 256) 96.sp else 22.sp)
+    }
+}
+
+/** picture of a group of songs: up to four of their covers in a square, otherwise the first letter of [name] */
+@Composable
+fun Art(songs: List<Track>, name: String, modifier: Modifier) {
+    val context = LocalContext.current
+    // one song of each album first, then others; a host's songs (negative ids) carry no picture
+    val tried = remember(songs) { (songs.distinctBy { it.album }.take(12) + songs.take(12)).distinct().take(12).filter { it.id >= 0 } }
+    val pictures by produceState(emptyList<ImageBitmap>(), tried, TagJob.version) {
+        val found = mutableListOf<ImageBitmap>()
+        for (t in tried) {
+            val picture = covers.get(t.id) ?: if (bare.containsKey(t.id)) null else withContext(Dispatchers.IO) {
+                loadCover(context, t, 256).also { if (it == null) { bare.put(t.id, true) } else { covers.put(t.id, it) } }
+            }
+            if (picture != null && found.none { it.asAndroidBitmap().sameAs(picture.asAndroidBitmap()) }) found += picture
+            if (found.size == 4) break
+        }
+        value = found
+    }
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), Alignment.Center) {
+        val count = pictures.size
+        if (count == 0) Text(name.take(1).uppercase(), fontFamily = Serif, fontSize = 22.sp)
+        else Row(Modifier.fillMaxSize()) {
+            // 1 fills the square, 2 are halves, 3 are a half and two quarters, 4 are quarters
+            val sides = when (count) {
+                1 -> listOf(listOf(0))
+                4 -> listOf(listOf(0, 2), listOf(1, 3))
+                else -> listOf(listOf(0), (1 until count).toList())
+            }
+            sides.forEach { side ->
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    side.forEach { Image(pictures[it], null, Modifier.weight(1f).fillMaxWidth(), contentScale = ContentScale.Crop) }
+                }
+            }
+        }
+    }
+}
+
+/** a row for an album, folder or playlist, with its picture beside the name */
+@Composable
+fun ArtLine(songs: List<Track>, name: String, title: String, action: @Composable () -> Unit = {}, click: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = click).padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Art(songs, name, Modifier.size(44.dp))
+        Text(title, Modifier.weight(1f).padding(start = 12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        action()
     }
 }
 

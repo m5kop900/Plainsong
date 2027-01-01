@@ -1,4 +1,8 @@
-# Handoff (v0.24)
+# Handoff (v0.25)
+
+## v0.25
+Settings centred. Albums, folders, playlists and share picker rows show artwork (`Art`: 1-4 covers, else first
+letter). Not compiled or tested on a device. Open question for the owner: Home like the desktop Simple's Home.
 
 ## v0.24
 The library answer carries each track's `folder`; the connected page browses folders.

@@ -58,6 +58,15 @@ private fun storeCovers(c: Context, names: Map<String, String>) {
     coverDir(c).listFiles()?.filter { it.name !in names.values }?.forEach { it.delete() }
 }
 
+/** the chosen cover of a playlist, otherwise made from its songs */
+@Composable
+fun PlaylistArt(songs: List<Track>, name: String, modifier: Modifier) {
+    val context = LocalContext.current
+    val file = remember(name) { coverNames(context)[name]?.let { File(coverDir(context), it) } }
+    val image = remember(file?.path) { file?.let { runCatching { decodeSampled(it.readBytes(), 128)?.asImageBitmap() }.getOrNull() } }
+    if (image != null) Image(image, null, modifier, contentScale = ContentScale.Crop) else Art(songs, name, modifier)
+}
+
 @Composable
 fun TrackMenu(track: Track, next: () -> Unit, queue: () -> Unit, add: () -> Unit) {
     var open by remember { mutableStateOf(false) }
@@ -73,9 +82,10 @@ fun TrackMenu(track: Track, next: () -> Unit, queue: () -> Unit, add: () -> Unit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlaylistPicker(songs: List<Track>, close: () -> Unit) {
+fun PlaylistPicker(songs: List<Track>, tracks: List<Track>, close: () -> Unit) {
     val context = LocalContext.current
     val lists = remember { load(context) }
+    val byId = remember(tracks) { tracks.associateBy { it.id } }
     var naming by remember { mutableStateOf(false) }
     val ids = songs.map { it.id }
     fun add(to: String) {
@@ -94,7 +104,11 @@ fun PlaylistPicker(songs: List<Track>, close: () -> Unit) {
             item { FolderLine(tr("New playlist"), Icons.Outlined.Add) { naming = true } }
             items(lists.keys.toList()) { name ->
                 val done = lists[name].orEmpty().containsAll(ids)
-                FolderLine("$name (${lists[name]!!.size})", if (done) Icons.Outlined.Check else Icons.Outlined.LibraryMusic) { add(name) }
+                Row(Modifier.fillMaxWidth().clickable { add(name) }.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PlaylistArt(lists[name].orEmpty().mapNotNull { byId[it] }, name, Modifier.size(44.dp))
+                    Text("$name (${lists[name]!!.size})", Modifier.weight(1f).padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (done) Icon(Icons.Outlined.Check, null)
+                }
             }
         }
     }
@@ -128,13 +142,9 @@ private fun Menu(items: List<Pair<String, () -> Unit>>) {
 }
 
 @Composable
-private fun PlaylistLine(name: String, count: Int, cover: File?, menu: List<Pair<String, () -> Unit>>, click: () -> Unit) {
-    val image = remember(cover) { cover?.let { runCatching { decodeSampled(it.readBytes(), 128)?.asImageBitmap() }.getOrNull() } }
+private fun PlaylistLine(name: String, songs: List<Track>, count: Int, menu: List<Pair<String, () -> Unit>>, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = click).padding(16.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp), Alignment.Center) {
-            if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Icon(Icons.Outlined.LibraryMusic, null)
-        }
+        PlaylistArt(songs, name, Modifier.size(44.dp))
         Text("$name ($count)", Modifier.weight(1f).padding(start = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Menu(menu)
     }
@@ -187,10 +197,11 @@ fun PlaylistsPage(tracks: List<Track>, favorites: Set<String>, opened: String?, 
     LazyColumn(Modifier.fillMaxSize(), state) {
         if (opened == null) {
             item { Button({ naming = true }, Modifier.padding(horizontal = 16.dp)) { Text(tr("New playlist")) } }
-            item { FolderLine("${tr(LIKED)} (${favorites.size})", Icons.Filled.Favorite) { open(LIKED) } }
-            item { FolderLine(tr(RECENT), Icons.Outlined.History) { open(RECENT) } }
+            item { ArtLine(tracks.filter { "${it.id}" in favorites }, tr(LIKED), "${tr(LIKED)} (${favorites.size})") { open(LIKED) } }
+            item { ArtLine(idList(prefs(context).getString("recent", "")!!).mapNotNull { byId[it] }, tr(RECENT), tr(RECENT)) { open(RECENT) } }
             items(lists.keys.toList(), key = { "p$it" }) { name ->
-                PlaylistLine(name, lists[name].orEmpty().size, covers[name]?.let { File(coverDir(context), it) }, menu(name)) { open(name) }
+                // reading covers[name] redraws the row when the chosen cover changes
+                key(covers[name]) { PlaylistLine(name, lists[name].orEmpty().mapNotNull { byId[it] }, lists[name].orEmpty().size, menu(name)) { open(name) } }
             }
             item { Text(tr("Add songs from a track's menu, or a whole folder with the button next to it."), Modifier.padding(16.dp)) }
         } else {

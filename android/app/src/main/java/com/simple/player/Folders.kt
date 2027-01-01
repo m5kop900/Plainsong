@@ -92,7 +92,7 @@ fun FolderPage(
                 else initial(folders.getOrNull(i)?.first ?: songs.getOrNull(i - folders.size)?.let { if (sort == "Artist") it.artist else it.title })
             }) {
             LazyColumn(Modifier.fillMaxSize(), state) {
-                items(folders, key = { "d" + it.first }) { (name, list) -> FolderLine("$name (${list.size})", Icons.Outlined.Folder, { Btn(Icons.Outlined.PlaylistAdd, tr("Add folder to playlist")) { addAll(list) } }) { open("$dir$name/", "open") } }
+                items(folders, key = { "d" + it.first }) { (name, list) -> ArtLine(list, name, "$name (${list.size})", { Btn(Icons.Outlined.PlaylistAdd, tr("Add folder to playlist")) { addAll(list) } }) { open("$dir$name/", "open") } }
                 itemsIndexed(songs, key = { _, t -> t.id }) { i, t -> Line(t, t.title, t.artist, t.id == current?.id, { actions(t) }) { play(songs, i) } }
             }
             }

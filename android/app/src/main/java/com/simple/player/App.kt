@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -120,7 +121,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
     val root = if (folder.isEmpty()) (if (view == "Folders") "primary:" else "") else if (folder.endsWith(":")) folder else "$folder/"
     var opened by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf<List<Track>?>(null) }
-    picking?.let { t -> PlaylistPicker(t) { picking = null } }
+    picking?.let { t -> PlaylistPicker(t, tracks) { picking = null } }
     fun playNext(t: Track) = live?.run {
         addMediaItem(if (mediaItemCount == 0) 0 else currentMediaItemIndex + 1, t.item())
         if (mediaItemCount == 1) prepare()
@@ -165,7 +166,8 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
             }
             val title = if (query.isNotBlank()) tr("Search") else if (tab == 1) tr("Queue") else if (tab == 2) tr("Settings") else if (tab == 3) tr("Playlists") else if (tab == 4) tr("Network") else if (root.isNotEmpty()) album?.dropLast(1)?.substringAfterLast('/')?.substringAfterLast(':') ?: tr("Home") else album ?: tr("Home")
             Row(Modifier.padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), fontFamily = Serif, fontSize = 38.sp, lineHeight = 42.sp)
+                Text(title, Modifier.weight(1f), fontFamily = Serif, fontSize = 38.sp, lineHeight = 42.sp,
+                    textAlign = if (tab == 2 && query.isBlank()) TextAlign.Center else TextAlign.Start)
                 if (album != null && tab == 0 && query.isBlank()) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { up() }
             }
             if (folder.isEmpty() && tab == 0 && album == null && query.isBlank()) {
@@ -241,7 +243,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                 if (!granted) item { Button({ ask.launch(permission) }, Modifier.padding(16.dp)) { Text(tr("Allow access to music")) } }
                 else if (tab == 2 && query.isBlank()) item { Settings(player, tracks.size, theme, onTheme, anim, { anim = it }, { reload++ }) }
                 else if (root.isEmpty() && tab == 0 && album == null && query.isBlank()) {
-                    itemsIndexed(albums) { _, (name, list) -> Line(list[0], name, tr("%s tracks", list.size)) { album = name } }
+                    itemsIndexed(albums) { _, (name, list) -> ArtLine(list, name, "$name\n${tr("%s tracks", list.size)}") { album = name } }
                 } else {
                     if (root.isNotEmpty() && tab == 0 && query.isBlank()) {
                         val at = album ?: root
@@ -253,7 +255,7 @@ fun App(player: MediaController?, theme: String, onTheme: (String) -> Unit) {
                                     else -> all.sortedBy { it.first.lowercase() }
                                 }
                             }
-                        itemsIndexed(folders) { _, (name, list) -> FolderLine("$name (${list.size})", Icons.Outlined.Folder) { album = "$at$name/" } }
+                        itemsIndexed(folders) { _, (name, list) -> ArtLine(list, name, "$name (${list.size})") { album = "$at$name/" } }
                     }
                     itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
                     Line(t, t.title, t.artist, t.id == current?.id, {
