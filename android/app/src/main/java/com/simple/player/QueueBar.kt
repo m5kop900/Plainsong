@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ClearAll
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +22,7 @@ fun QueueBar(player: Player, tracks: List<Track>) {
     var all by remember { mutableStateOf(decodeQueues(p.getString("queues", "[]")!!)) }
     var active by remember { mutableStateOf(p.getString("queueName", "Queue 1")!!) }
     var deleting by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
     val byId = remember(tracks) { tracks.associateBy { it.id } }
     val names = all.map { it.name }.let { if (active in it) it else listOf(active) + it }
 
@@ -57,10 +59,15 @@ fun QueueBar(player: Player, tracks: List<Track>) {
         confirmButton = { TextButton({ deleting = false; delete() }) { Text(tr("Delete")) } },
         dismissButton = { TextButton({ deleting = false }) { Text(tr("Cancel")) } })
 
+    if (clearing) AlertDialog({ clearing = false }, title = { Text(tr("Clear queue")) },
+        confirmButton = { TextButton({ clearing = false; player.clearMediaItems() }) { Text(tr("Clear")) } },
+        dismissButton = { TextButton({ clearing = false }) { Text(tr("Cancel")) } })
+
     Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             names.forEach { name -> FilterChip(name == active, { open(name) }, { Text(queueLabel(name)) }) }
         }
+        Btn(Icons.Outlined.ClearAll, tr("Clear queue"), true) { clearing = true }
         Btn(Icons.Outlined.Add, tr("New queue"), true) { open(freeQueueName(names)) }
         Btn(Icons.Outlined.Delete, tr("Delete queue"), names.size > 1) { if (names.size > 1 && tracks.isNotEmpty()) deleting = true }
     }

@@ -1,12 +1,10 @@
 package com.simple.player
 
 import android.Manifest
-import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -90,14 +88,28 @@ object Remote {
     fun disconnect() { name = ""; list = emptyList(); playlists = emptyMap() }
 
     fun download(c: Context, songs: List<Track>) {
-        val manager = c.getSystemService(DownloadManager::class.java)
+        val used = HashMap<String, Int>()
         songs.forEach { t ->
-            val file = "${t.artist} - ${t.title}".replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").take(80) + "." + (ext[t.uri.toString()] ?: "mp3")
-            manager.enqueue(DownloadManager.Request(t.uri).setTitle(t.title)
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setDestinationInExternalPublicDir(Environment.DIRECTORY_MUSIC, "Plainsong/$file"))
+            val base = "${t.artist} - ${t.title}".replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").take(80)
+            val type = ext[t.uri.toString()] ?: "mp3"
+            // two songs with the same artist and title must not end up in one file
+            val n = used.merge("$base.$type".lowercase(), 1, Int::plus)!!
+            DownloadService.pending += Wanted(t.uri.toString(), if (n == 1) "$base.$type" else "$base ($n).$type")
         }
-        Toast.makeText(c, tr("Downloading %s to Music/Plainsong", songs.size), Toast.LENGTH_SHORT).show()
+        ContextCompat.startForegroundService(c, Intent(c, DownloadService::class.java))
+    }
+}
+
+/** its own composable, so progress does not redraw the whole list */
+@Composable
+private fun Progress() {
+    val context = LocalContext.current
+    val total = DownloadService.total.intValue
+    if (total == 0) return
+    val at = DownloadService.done.intValue + DownloadService.failed.intValue
+    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(tr("Downloading %s of %s", at, total), Modifier.weight(1f))
+        TextButton({ context.startService(Intent(context, DownloadService::class.java).setAction("cancel")) }) { Text(tr("Cancel")) }
     }
 }
 
@@ -144,7 +156,7 @@ private fun ClientPage(play: (List<Track>, Int) -> Unit) {
         }, enabled = !busy && address.isNotBlank()) { Text(if (busy) tr("Connecting…") else tr("Connect")) }
     } else {
         val inList = opened?.let { Remote.playlists[it] ?: Remote.list.filter { t -> t.album == it.removePrefix("album:") } } ?: Remote.list
-        val songs = inList.filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) }
+        val songs = remember(Remote.list, opened, query) { inList.filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) } }
         val albums = remember(Remote.list) { Remote.list.groupBy { it.album } }
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             if (opened != null) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { opened = null }
@@ -152,6 +164,7 @@ private fun ClientPage(play: (List<Track>, Int) -> Unit) {
             Btn(Icons.Outlined.Download, tr("Download these")) { download(songs) }
             TextButton({ Remote.disconnect(); opened = null }) { Text(tr("Disconnect")) }
         }
+        Progress()
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true, placeholder = { Text(tr("Search this host")) })
         LazyColumn {
             if (opened == null && query.isBlank()) {

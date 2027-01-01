@@ -9,6 +9,10 @@ fun tr(text: String, vararg args: Any?): String {
 }
 
 val persian: Map<String, String> = mapOf(
+    "Clear" to "پاک کردن",
+    "Clear queue" to "پاک کردن صف",
+    "Downloading %s of %s" to "دانلود %s از %s",
+    "%s saved to Music/Plainsong, %s failed" to "%s در Music/Plainsong ذخیره شد، %s ناموفق",
     "Songs" to "آهنگ‌ها",
     "Folder: %s" to "پوشه: %s",
     "Find by name" to "جستجو با نام",
@@ -23,7 +27,6 @@ val persian: Map<String, String> = mapOf(
     "Wrong password" to "رمز اشتباه است",
     "Host answered %s" to "پاسخ میزبان: %s",
     "This is not a Plainsong or Simple host" to "این میزبان Plainsong یا Simple نیست",
-    "Downloading %s to Music/Plainsong" to "دانلود %s آهنگ در Music/Plainsong",
     "Host address (LAN or Tailscale)" to "نشانی میزبان (شبکه یا Tailscale)",
     "Password, if the host set one" to "رمز، اگر میزبان گذاشته",
     "Could not connect" to "اتصال برقرار نشد",

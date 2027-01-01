@@ -1,4 +1,8 @@
-# Handoff (v0.21)
+# Handoff (v0.22)
+
+## v0.22
+Queue clear button. Downloads go through `DownloadService.kt` (3 at a time, progress, cancel, skips files
+already there) instead of DownloadManager. Reported crash during a 500-song download: cause not confirmed.
 
 ## v0.21
 Albums home has the same bulk actions as folders; Favorites rows removed (Liked songs playlist).
