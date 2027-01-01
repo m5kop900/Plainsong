@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -95,7 +96,10 @@ object Remote {
         name = info.optString("name", "Host")
     }
 
-    fun disconnect() { name = ""; list = emptyList(); playlists = emptyMap() }
+    fun disconnect() {
+        name = ""; list = emptyList(); playlists = emptyMap()
+        hostKind = "Albums"; hostOpened = null; hostDir = ""; hostScroll.clear()
+    }
 
     fun download(c: Context, songs: List<Track>) {
         val used = HashMap<String, Int>()
@@ -174,36 +178,39 @@ private fun ConnectForm() {
     }
 }
 
+/** where the user is on the host; outside the composition, which is dropped while the player is full screen */
+private var hostKind by mutableStateOf("Albums")
+private var hostOpened by mutableStateOf<String?>(null)
+private var hostDir by mutableStateOf("")
+private val hostScroll = HashMap<String, LazyListState>()
+
 /** the host's music, laid out like Home: kinds, bulk actions, rows with covers */
 @Composable
 private fun Library(query: String, play: (List<Track>, Int) -> Unit, queue: (List<Track>, Boolean) -> Unit, download: (List<Track>) -> Unit) {
-    var kind by remember { mutableStateOf("Albums") }
-    var opened by remember { mutableStateOf<String?>(null) }
-    var dir by remember { mutableStateOf("") }
     val albums = remember(Remote.list) { Remote.list.groupBy { it.album }.toSortedMap(String.CASE_INSENSITIVE_ORDER) }
-    val groups: Map<String, List<Track>> = if (kind == "Playlists") Remote.playlists.filterValues { it.isNotEmpty() } else albums
-    val inside = opened?.let { groups[it] }
+    val groups: Map<String, List<Track>> = if (hostKind == "Playlists") Remote.playlists.filterValues { it.isNotEmpty() } else albums
+    val inside = hostOpened?.let { groups[it] }
     // everything below the open folder, the folders right under it, and the songs lying in it
-    val browsing = kind == "Folders" && inside == null
-    val below = if (!browsing || dir.isEmpty()) Remote.list else Remote.list.filter { val f = Remote.folders[it.id].orEmpty(); f == dir || f.startsWith("$dir/") }
-    val prefix = if (dir.isEmpty()) "" else "$dir/"
+    val browsing = hostKind == "Folders" && inside == null
+    val below = if (!browsing || hostDir.isEmpty()) Remote.list else Remote.list.filter { val f = Remote.folders[it.id].orEmpty(); f == hostDir || f.startsWith("$hostDir/") }
+    val prefix = if (hostDir.isEmpty()) "" else "$hostDir/"
     val subfolders = if (!browsing || query.isNotBlank()) emptyList() else below.map { Remote.folders[it.id].orEmpty() }
-        .filter { it != dir && it.isNotEmpty() }.map { prefix + it.removePrefix(prefix).substringBefore('/') }.distinct().sorted()
-    val songs = remember(Remote.list, kind, opened, query, dir) {
-        (inside ?: if (browsing && query.isBlank()) below.filter { Remote.folders[it.id].orEmpty() == dir } else below).filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) }
+        .filter { it != hostDir && it.isNotEmpty() }.map { prefix + it.removePrefix(prefix).substringBefore('/') }.distinct().sorted()
+    val songs = remember(Remote.list, hostKind, hostOpened, query, hostDir) {
+        (inside ?: if (browsing && query.isBlank()) below.filter { Remote.folders[it.id].orEmpty() == hostDir } else below).filter { it.title.contains(query, true) || it.artist.contains(query, true) || it.album.contains(query, true) }
     }
-    val listing = inside == null && (kind == "Albums" || kind == "Playlists") && query.isBlank()
-    val deep = inside != null || (browsing && dir.isNotEmpty())
-    fun up() { if (inside != null) opened = null else dir = dir.substringBeforeLast('/', "") }
+    val listing = inside == null && (hostKind == "Albums" || hostKind == "Playlists") && query.isBlank()
+    val deep = inside != null || (browsing && hostDir.isNotEmpty())
+    fun up() { if (inside != null) hostOpened = null else hostDir = hostDir.substringBeforeLast('/', "") }
     BackHandler(deep) { up() }
 
     if (inside == null) Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-        listOf("Albums", "Folders", "Playlists", "Songs").forEach { k -> FilterChip(kind == k, { kind = k; dir = "" }, { Text(tr(k)) }) }
+        listOf("Albums", "Folders", "Playlists", "Songs").forEach { k -> FilterChip(hostKind == k, { hostKind = k; hostDir = "" }, { Text(tr(k)) }) }
     }
     // one quiet line: where you are, how much is there, and the way out
     Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (deep) Btn(Icons.AutoMirrored.Outlined.ArrowBack, tr("Back")) { up() }
-        val place = opened ?: if (browsing && dir.isNotEmpty()) dir.substringAfterLast('/') else Remote.name
+        val place = hostOpened ?: if (browsing && hostDir.isNotEmpty()) hostDir.substringAfterLast('/') else Remote.name
         Text("$place · ${tr("%s tracks", (inside ?: below).size)}", Modifier.weight(1f), fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Btn(Icons.Outlined.LinkOff, tr("Disconnect")) { Remote.disconnect() }
@@ -215,14 +222,14 @@ private fun Library(query: String, play: (List<Track>, Int) -> Unit, queue: (Lis
         Action(Icons.Outlined.QueueMusic, tr("Add to queue"), target.isNotEmpty()) { queue(target, false) },
         Action(Icons.Outlined.Download, tr("Download"), target.isNotEmpty()) { download(target) }))
     Progress()
-    LazyColumn {
+    LazyColumn(state = hostScroll.getOrPut("$hostKind|$hostOpened|$hostDir") { LazyListState() }) {
         if (listing) items(groups.keys.toList()) { name ->
             val inGroup = groups.getValue(name)
-            ArtLine(inGroup, name, "$name\n${tr("%s tracks", inGroup.size)}") { opened = name }
+            ArtLine(inGroup, name, "$name\n${tr("%s tracks", inGroup.size)}") { hostOpened = name }
         }
         else items(subfolders) { f ->
             val count = below.count { val at = Remote.folders[it.id].orEmpty(); at == f || at.startsWith("$f/") }
-            ArtLine(emptyList(), f.substringAfterLast('/'), "${f.substringAfterLast('/')} ($count)") { dir = f }
+            ArtLine(emptyList(), f.substringAfterLast('/'), "${f.substringAfterLast('/')} ($count)") { hostDir = f }
         }
         if (!listing) itemsIndexed(songs) { i, t ->
             Line(t, t.title, t.artist, actions = { Btn(Icons.Outlined.Download, tr("Download")) { download(listOf(t)) } }) { play(songs, i) }
