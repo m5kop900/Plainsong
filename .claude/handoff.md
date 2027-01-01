@@ -1,4 +1,8 @@
-# Handoff (v0.28)
+# Handoff (v0.29)
+
+## v0.29
+Queue showed "?" for a connected host's songs: rows were looked up by id, but their media id is the address.
+Not compiled or tested on a device.
 
 ## v0.28
 Notification clock and seek bar are re-sent after jumps and every 5 s (`sync` in `PlaybackService.kt`), for a

@@ -41,9 +41,11 @@ fun QueueList(player: Player, tracks: List<Track>, current: Track?, modifier: Mo
         player.addListener(listener)
         onDispose { player.removeListener(listener) }
     }
-    val ids = remember(player, version) { (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId } }
+    val items = remember(player, version) { (0 until player.mediaItemCount).map { player.getMediaItemAt(it) } }
+    val ids = items.map { it.mediaId }
     val rows = remember(version) { ids.mapIndexed { i, id -> i to id }.toMutableStateList() }
-    val byId = remember(tracks) { tracks.associateBy { it.id.toString() } }
+    // the same key the player uses: a host's song goes by its address, not by its id
+    val byId = remember(tracks) { tracks.associateBy { it.item().mediaId } }
     val height = with(LocalDensity.current) { 60.dp.toPx() }
     var dragged by remember { mutableStateOf<Int?>(null) }
     var offset by remember { mutableFloatStateOf(0f) }
@@ -54,6 +56,8 @@ fun QueueList(player: Player, tracks: List<Track>, current: Track?, modifier: Mo
     LazyColumn(modifier, state = list) {
         items(rows, key = { it.first }) { row ->
             val track = byId[row.second]
+            // what the item itself carries still names a host's song after disconnecting
+            val carried = items.getOrNull(row.first)?.mediaMetadata
             val held = dragged == row.first
             val handle = Modifier.pointerInput(row, rows) {
                 var from = 0
@@ -87,9 +91,9 @@ fun QueueList(player: Player, tracks: List<Track>, current: Track?, modifier: Mo
             ) {
                 Box(handle.size(if (row.first == playing) 46.dp else 52.dp), Alignment.Center) { Icon(Icons.Outlined.DragHandle, tr("Drag to reorder")) }
                 Column(Modifier.weight(1f)) {
-                    Text(track?.title ?: "?", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(track?.title ?: carried?.title?.toString() ?: "?", maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (row.first == playing) FontWeight.SemiBold else FontWeight.Normal)
-                    Text(track?.artist ?: "", maxLines = 1, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(track?.artist ?: carried?.artist?.toString() ?: "", maxLines = 1, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Btn(Icons.Outlined.PlaylistPlay, tr("Play next")) {
                     val from = rows.indexOf(row)
